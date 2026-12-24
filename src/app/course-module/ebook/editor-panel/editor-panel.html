@@ -1,25 +1,42 @@
-<div class="flex min-h-[200px] gap-[12px]">
+<div class="flex min-h-[160px] flex-col rounded-[16px] bg-white shadow-[0_3px_8px_rgba(98,184,203,0.28)] font-['DM_Sans',sans-serif] md:flex-row">
   <!-- left: tool menu -->
-  <aside class="w-[190px] shrink-0 rounded-[20px] bg-[#f4f4f4] p-[8px]">
-    <div class="flex h-full flex-col gap-[10px] rounded-[16px] bg-white p-[12px]">
-      <button type="button" class="pill" [class.is-active]="store.tab() === 'text'" (click)="store.tab.set('text')">Ebook Text</button>
-      <button type="button" class="pill" [class.is-active]="store.tab() === 'layouts'" (click)="store.tab.set('layouts')">Layouts</button>
+  <aside class="w-full shrink-0 px-[10px] pt-[10px] md:w-[20%] md:min-w-[160px] md:max-w-[250px] md:px-[12px] md:pb-[10px] md:pt-[12px]">
+    <div class="flex gap-[10px] overflow-x-auto md:flex-col">
+      <button
+        type="button"
+        class="h-[34px] min-w-[120px] shrink-0 rounded-full border-[1.5px] border-transparent bg-[#f3f4f5] px-[14px] text-left text-[12px] font-medium text-[#1f2937] transition-colors hover:bg-[#eceef0] focus-visible:outline focus-visible:outline-2 focus-visible:outline-[#6ec4cb] md:w-full [&.is-active]:border-[#62b8cb]"
+        [class.is-active]="store.tab() === 'text'"
+        (click)="store.tab.set('text')"
+      >
+        {{ store.selection()?.kind === 'section' ? 'Sections' : 'Ebook Text' }}
+      </button>
+      <button
+        type="button"
+        class="h-[34px] min-w-[120px] shrink-0 rounded-full border-[1.5px] border-transparent bg-[#f3f4f5] px-[14px] text-left text-[12px] font-medium text-[#1f2937] transition-colors hover:bg-[#eceef0] focus-visible:outline focus-visible:outline-2 focus-visible:outline-[#6ec4cb] md:w-full [&.is-active]:border-[#62b8cb]"
+        [class.is-active]="store.tab() === 'layouts'"
+        (click)="store.tab.set('layouts')"
+      >
+        Layouts
+      </button>
     </div>
   </aside>
 
   <!-- right: properties (grows with its content, so there is no vertical scroll inside the panel) -->
   <section
-    class="relative min-w-0 flex-1 rounded-[24px] bg-[#f4f4f4] px-[20px] pt-[16px]"
+    class="relative min-w-0 flex-1 px-[10px] pt-[10px] md:pl-[8px] md:pr-[12px]"
     [class]="store.pageCount() > 1 ? 'pb-[38px]' : 'pb-[14px]'"
   >
     @if (store.tab() === 'layouts') {
-      <div class="rounded-2xl bg-white px-[14px] pb-[12px] pt-[11px]">
-        <h3 class="mb-2 text-[13px] font-medium leading-[18px] text-[#555555]">Layouts</h3>
-        <p class="mb-2 text-[10px] text-[#555555]">Pick a section type to add it at the end of the page.</p>
-        <div class="flex flex-wrap gap-2">
+      <div class="px-[10px] pb-[10px] pt-[6px]">
+        <h3 class="mb-[12px] text-[15px] font-semibold leading-[22px] text-[#1f2937] 2xl:text-[20px] 2xl:leading-[28px]">Layouts</h3>
+        <p class="mb-[14px] text-[12px] text-[#4b5563] 2xl:text-[16px]">Pick a section type to add it at the end of the page.</p>
+        <div class="flex flex-wrap gap-[10px]">
           @for (c of categories; track c.id) {
-            <button type="button" class="h-[24px] rounded-lg bg-[#f1f1f1] px-3 text-[10px] text-[#555555] transition hover:bg-[#6ec4cb] hover:text-white"
-                    (click)="store.openAddSection(store.sections().length, c.id)">
+            <button
+              type="button"
+              class="h-[28px] rounded-[8px] bg-[#f3f4f5] px-[12px] text-[11px] font-medium text-[#1f2937] transition-colors hover:bg-[#62b8cb] hover:text-white focus-visible:outline focus-visible:outline-2 focus-visible:outline-[#6ec4cb]"
+              (click)="store.openAddSection(store.sections().length, c.id)"
+            >
               {{ c.label }}
             </button>
           }
@@ -32,26 +49,14 @@
         @case ('video') { <app-video-panel /> }
         @case ('section') { <app-section-panel /> }
         @default {
-          <div class="rounded-2xl bg-white px-[14px] pb-[12px] pt-[11px]">
-            <h3 class="mb-1 text-[13px] font-medium leading-[18px] text-[#555555]">Properties</h3>
-            <p class="text-[11px] leading-[16px] text-[#555555]">
+          <div class="px-[14px] pb-[12px] pt-[8px] 2xl:pt-[11px]">
+            <h3 class="mb-[12px] text-[15px] font-semibold leading-[22px] text-[#1f2937] 2xl:text-[20px] 2xl:leading-[28px]">Properties</h3>
+            <p class="text-[12px] leading-[18px] text-[#4b5563] 2xl:text-[16px] 2xl:leading-[24px]">
               Click a <b>text</b>, an <b>image</b> or a <b>section</b> on the page below to edit its properties.
             </p>
           </div>
         }
       }
-    }
-
-    <!-- pager notch -->
-    @if (store.pageCount() > 1) {
-      <div class="absolute bottom-0 right-0 z-10 flex h-[34px] w-[76px] items-center justify-center gap-[12px] rounded-tl-[20px] rounded-br-[24px] bg-[#f0f0f0]">
-        <button type="button" class="pager" aria-label="Previous properties" [disabled]="store.page() === 0" (click)="store.prevPage()">
-          <app-icon name="tri-left" class="size-[14px]" />
-        </button>
-        <button type="button" class="pager" aria-label="Next properties" [disabled]="store.page() >= store.pageCount() - 1" (click)="store.nextPage()">
-          <app-icon name="tri-right" class="size-[14px]" />
-        </button>
-      </div>
     }
   </section>
 </div>

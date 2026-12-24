@@ -10,7 +10,7 @@ import { Icon } from '../ui/icon';
 @Component({
   selector: 'app-editor-panel',
   changeDetection: ChangeDetectionStrategy.OnPush,
-  imports: [TextPanel, SectionPanel, ImagePanel, VideoPanel, Icon],
+  imports: [TextPanel, SectionPanel, ImagePanel, VideoPanel],
   templateUrl: './editor-panel.html',
   styleUrl: './editor-panel.css',
 })

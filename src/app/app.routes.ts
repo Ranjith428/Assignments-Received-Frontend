@@ -333,6 +333,13 @@ export const routes: Routes = [
           import('./dashboard/admin-dashboard-home/admin-dashboard-home').then((m) => m.AdminDashboardHome),
         title: 'Dashboard',
       },
+       {
+        path: 'discussion-forums',
+        canActivate: [adminHomeGuard],
+        loadComponent: () =>
+          import('./discussion-forums/discussion-forums').then((m) => m.DiscussionForums),
+        title: 'Discussion Forums',
+      },
 
       // Role Management - company ADMIN only
       {

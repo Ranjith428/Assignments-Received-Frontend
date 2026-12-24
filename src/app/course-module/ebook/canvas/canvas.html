@@ -1,4 +1,4 @@
-<div class="pb-[28px] pl-[27px] pr-[46px] pt-[30px]" (click)="store.select(null)">
+<div class="rounded-[20px] bg-white pb-[15px] pl-[27px] pr-[46px] pt-[20px]" (click)="store.select(null)">
   @for (s of store.sections(); track s.id; let i = $index; let last = $last) {
     <section
       class="group/section relative cursor-pointer transition-[outline-color]"
@@ -70,16 +70,16 @@
     </section>
 
     <!-- divider = add-section handle -->
-    <div class="group/add relative my-[8px] flex h-[22px] items-center justify-center" [class]="last ? 'opacity-0 hover:opacity-100' : ''" (click)="$event.stopPropagation()">
-      <div class="h-[3px] w-[504px] rounded-full bg-[#dcdcdc] transition-colors group-hover/add:bg-[#6ec4cb]"></div>
-      <button type="button" class="absolute hidden h-[22px] items-center gap-1 rounded-full bg-[#6ec4cb] px-3 text-[11px] font-medium text-white shadow group-hover/add:flex" (click)="store.openAddSection(i + 1)">
-        <app-icon name="plus" class="size-[10px]" /> Add section
+    <div class="group/add relative my-[10px] flex h-[30px] items-center justify-center" [class]="last ? 'opacity-0 hover:opacity-100' : ''" (click)="$event.stopPropagation()">
+      <div class="h-[2px] w-[504px] max-w-full rounded-full bg-transparent transition-colors group-hover/add:bg-[#dcdcdc]"></div>
+      <button type="button" class="absolute flex h-[30px] min-w-[96px] items-center justify-center rounded-lg bg-[#62b8cb] px-4 text-[13px] font-medium text-white hover:bg-[#4fa9bd]" title="Add section" (click)="store.openAddSection(i + 1)">
+        +Add
       </button>
     </div>
   }
 
   @if (store.sections().length === 0) {
-    <button type="button" class="mx-auto flex h-[60px] w-full items-center justify-center gap-2 rounded-2xl border-2 border-dashed border-[#dcdcdc] text-[14px] text-[#555555] hover:border-[#6ec4cb] hover:text-[#4fb3c8]" (click)="store.openAddSection(0)">
+    <button type="button" class="mx-auto flex h-[30px] w-full items-center justify-center gap-2 rounded-2xl border-2 border-dashed border-[#dcdcdc] text-[14px] text-[#555555] hover:border-[#6ec4cb] hover:text-[#4fb3c8]" (click)="store.openAddSection(0)">
       <app-icon name="plus" class="size-[14px]" /> Add section
     </button>
   }

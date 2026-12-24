@@ -18,6 +18,18 @@
   -moz-appearance: textfield;
 }
 
+/* Keep editor property controls compact at every viewport size. */
+.ebook-root :is(input:not([type='file']):not([type='color']), select) {
+  max-width: 220px;
+}
+.ebook-root textarea {
+  max-width: 220px;
+  min-height: 54px;
+}
+.ebook-root :is(app-select, app-number, app-color) {
+  max-width: 220px;
+}
+
 .ebook-scroll::-webkit-scrollbar {
   width: 6px;
   height: 6px;

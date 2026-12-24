@@ -1,42 +1,34 @@
-<!-- Same shell as Organize Modules: fitted height, px-5 (same as Course List), Back header, white rounded card.
-     Only the card scrolls, so the Back header never moves. -->
 <div
-  class="ebook-root relative flex w-full flex-col px-5 pb-5 font-['DM_Sans',sans-serif] text-[#555555]"
+  class="ebook-root relative flex w-full flex-col bg-[#f4f4f4] px-5 pb-5 font-['DM_Sans',sans-serif] text-[#555555]"
   [style.height.px]="fitHeight()"
 >
-  <header class="relative flex min-h-14 w-full shrink-0 flex-wrap items-center justify-between gap-4 py-3">
-    <div class="flex items-center gap-8 text-xs">
+  <header class="flex min-h-14 w-full shrink-0 flex-wrap items-start justify-end gap-3 py-3">
+      <div class="w-[190px]">
+      <label class="sr-only" for="ebook-name">Ebook name</label>
+      <input
+        id="ebook-name"
+        type="text"
+        class="h-[30px] w-full rounded-full border-0 bg-white px-3 shadow-sm text-[11px] outline-none focus-visible:ring-2 focus-visible:ring-[#6ec4cb] disabled:opacity-60"
+        placeholder="Ebook name"
+        autocomplete="off"
+        [attr.maxlength]="nameMax"
+        [value]="name()"
+        [disabled]="loading()"
+        [attr.aria-invalid]="nameError() ? 'true' : null"
+        [attr.aria-describedby]="nameError() ? 'ebook-name-error' : null"
+        (input)="onName($event)"
+        (keydown.enter)="save()"
+      />
+      @if (nameError()) {
+        <p id="ebook-name-error" class="mt-1 pl-4 text-[10px] text-red-600" role="alert">{{ nameError() }}</p>
+      }
     </div>
-
-    <!-- Ebook name + Save -->
-    <div class="flex min-w-0 flex-1 flex-wrap items-start justify-end gap-3">
-      <div class="min-w-[220px] max-w-[360px] flex-1">
-        <label class="sr-only" for="ebook-name">Ebook name</label>
-        <input
-          id="ebook-name"
-          type="text"
-          class="h-[34px] w-full rounded-full border-0 bg-white px-4 text-[12px] text-[#4b4b4b] shadow-sm outline-none placeholder:text-neutral-500 focus-visible:ring-2 focus-visible:ring-[#6ec4cb] disabled:opacity-60"
-          placeholder="Ebook name"
-          autocomplete="off"
-          [attr.maxlength]="nameMax"
-          [value]="name()"
-          [disabled]="loading()"
-          [attr.aria-invalid]="nameError() ? 'true' : null"
-          [attr.aria-describedby]="nameError() ? 'ebook-name-error' : null"
-          (input)="onName($event)"
-          (keydown.enter)="save()"
-        />
-        @if (nameError()) {
-          <p id="ebook-name-error" class="mt-1 pl-4 text-[10px] text-red-600" role="alert">{{ nameError() }}</p>
-        }
-      </div>
-      <button
-        type="button"
-        class="h-[34px] min-w-[96px] rounded-full bg-[#6ec4cb] px-6 text-[12px] font-medium text-white outline-none transition-colors hover:bg-[#4fb3c8] focus-visible:ring-2 focus-visible:ring-[#6ec4cb] focus-visible:ring-offset-2 disabled:cursor-not-allowed disabled:opacity-60"
-        [disabled]="saving() || loading()"
-        (click)="save()"
-      >{{ saving() ? 'Saving…' : 'Save' }}</button>
-    </div>
+    <button
+      type="button"
+      class="h-[30px] min-w-[78px] rounded-full bg-[#6ec4cb] px-4 text-[11px] font-medium text-white hover:bg-[#4fb3c8] focus-visible:ring-2 focus-visible:ring-offset-2 disabled:opacity-60"
+      [disabled]="saving() || loading()"
+      (click)="save()"
+    >{{ saving() ? 'Saving…' : 'Save' }}</button>
   </header>
 
   @if (notice(); as n) {
@@ -47,17 +39,17 @@
     >{{ n.text }}</p>
   }
 
-  <main class="ebook-scroll relative mb-5 min-h-0 w-full flex-1 overflow-y-auto rounded-2xl bg-white p-5 shadow-sm sm:p-6">
+  <main class="ebook-scroll relative min-h-0 w-full flex-1 overflow-y-auto px-1 pb-1">
     @if (loading()) {
       <p class="py-16 text-center text-[12px] text-neutral-500" role="status">Loading ebook…</p>
     } @else if (loadError()) {
       <div class="mx-auto max-w-md py-16 text-center" role="alert">
         <p class="text-[12px] text-red-700">{{ loadError() }}</p>
-        <button type="button" class="mt-4 h-8 rounded-full bg-[#f3f3f3] px-5 text-[11px] text-[#4b4b4b] outline-none hover:bg-[#e9e9e9] focus-visible:ring-2 focus-visible:ring-[#6ec4cb]" (click)="back()">Back</button>
+        <button type="button" class="mt-4 h-8 rounded-full bg-white px-5 text-[11px]" (click)="back()">Back</button>
       </div>
     } @else {
       <app-editor-panel />
-      <app-canvas />
+      <app-canvas class="mt-[12px] block" />
     }
   </main>
 </div>

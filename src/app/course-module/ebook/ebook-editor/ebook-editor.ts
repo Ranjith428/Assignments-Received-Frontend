@@ -1,14 +1,5 @@
 import { Location } from '@angular/common';
-import {
-  ChangeDetectionStrategy,
-  Component,
-  DestroyRef,
-  ElementRef,
-  ViewEncapsulation,
-  afterNextRender,
-  inject,
-  signal,
-} from '@angular/core';
+import { ChangeDetectionStrategy, Component, DestroyRef, ElementRef, ViewEncapsulation, afterNextRender, inject, signal } from '@angular/core';
 import { takeUntilDestroyed } from '@angular/core/rxjs-interop';
 import { ActivatedRoute, Router } from '@angular/router';
 import { EbookManagementService } from '../../../services/ebook-management.service';
@@ -19,22 +10,20 @@ import { Canvas } from '../canvas/canvas';
 import { EditorPanel } from '../editor-panel/editor-panel';
 import { EbookStore } from '../store';
 
-/** Minimum page height (px) before the page itself is allowed to scroll on very small screens (same as Organize Modules). */
+/** Minimum page height (px) before the page itself may scroll. */
 const MIN_PAGE_HEIGHT = 520;
 
 /**
  * Add Activity -> Ebook. The ebook is saved to the backend with the name the instructor types.
- * Routes (header + breadcrumb come from the admin-dashboard shell):
+ * The dashboard shell hides its header and nav on this page (see isEbookPage).
+ * Routes:
  *  - /admin-dashboard/courses/:courseId/sections/:sectionId/ebook             -> a new ebook
  *  - /admin-dashboard/courses/:courseId/sections/:sectionId/ebook/:ebookId    -> edit a saved ebook
- *
- * A new ebook opens blank ("Start from scratch") or with the sections of an uploaded document (see EbookStore).
  */
 @Component({
   selector: 'app-ebook-editor',
   changeDetection: ChangeDetectionStrategy.OnPush,
   encapsulation: ViewEncapsulation.None,
-  styleUrl: './ebook-editor.css',
   imports: [EditorPanel, Canvas, AddSectionModal],
   providers: [EbookStore],
   host: { class: 'block', '(window:resize)': 'updateFit()' },
@@ -63,25 +52,24 @@ export class EbookEditor {
   protected readonly saving = signal(false);
   protected readonly notice = signal<{ type: 'ok' | 'error'; text: string } | null>(null);
 
-  /** Height that fills the admin content area exactly (null until measured). */
+  /** Height that fills the screen exactly (null until measured). */
   protected readonly fitHeight = signal<number | null>(null);
 
   constructor() {
     if (this.ebookId) this.loadEbook(this.ebookId);
     afterNextRender(() => {
       this.updateFit();
-      setTimeout(() => this.updateFit(), 200); // second pass once fonts / layout have settled
+      setTimeout(() => this.updateFit(), 200);
     });
   }
 
-  /** Same fitting as Organize Modules, so the editor sits in the dashboard with identical padding. */
   protected updateFit(): void {
     const top = this.host.nativeElement.getBoundingClientRect().top + window.scrollY;
     const available = window.innerHeight - top - this.ancestorsBottomSpace() - 1;
     this.fitHeight.set(Math.max(MIN_PAGE_HEIGHT, Math.floor(available)));
   }
 
-  /** Bottom padding / margin / border of every ancestor, so the page never overflows the viewport. */
+  /** Bottom padding / margin / border of every ancestor, so the page never overflows. */
   private ancestorsBottomSpace(): number {
     let total = 0;
     let el: HTMLElement | null = this.host.nativeElement.parentElement;
@@ -192,7 +180,7 @@ export class EbookEditor {
     return error?.error?.message || fallback;
   }
 
-  /** Back to Organize Modules of the same course (same target as the breadcrumb). */
+  /** Back to Organize Modules of the same course. */
   back(): void {
     const courseId = this.route.snapshot.paramMap.get('courseId');
     void this.router.navigate(['/admin-dashboard', 'courses'], {
