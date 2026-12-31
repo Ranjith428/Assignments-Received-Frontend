@@ -1,0 +1,226 @@
+<div class="w-full px-4 pb-8 pt-2 font-dmsans text-[#505050] sm:px-6 lg:px-8">
+  <header class="mb-5 flex flex-wrap items-start justify-between gap-3">
+    <div>
+      <input type="text" maxlength="100" placeholder="Enter Assignment Management name" aria-label="Assignment Management name"
+             class="h-9 w-full min-w-[260px] max-w-[420px] rounded-lg border-0 bg-transparent px-2 text-xl font-semibold leading-7 text-[#505050] outline-none transition placeholder:text-[#b5b5b5] hover:bg-white focus:bg-white focus:ring-1 focus:ring-[#64bbcb]"
+             [value]="form().title" (input)="patch({ title: $any($event.target).value })" />
+      <p class="mt-1 px-2 text-sm">Create assignments, set deadlines, and review learner submissions</p>
+    </div>
+    <div class="flex flex-wrap items-center gap-3 sm:gap-6">
+      <button type="button" class="flex h-10 min-w-[116px] items-center justify-center gap-2 rounded-full bg-white px-5 text-sm disabled:cursor-not-allowed disabled:opacity-50"
+              [disabled]="!canPreview()" (click)="preview.set(true)">
+        <svg class="size-4 text-[#65bacc]" viewBox="0 0 24 24" fill="currentColor" aria-hidden="true"><path d="M12 5C6 5 2.5 10 1.5 12c1 2 4.500 7 10.500 7s9.500-5 10.500-7C21.500 10 18 5 12 5Zm0 11a4 4 0 1 1 0-8 4 4 0 0 1 0 8Z"/></svg>
+        Preview
+      </button>
+      <button type="button" class="h-10 min-w-[116px] rounded-full bg-white px-6 text-sm enabled:hover:bg-[#65bacc] enabled:hover:text-white disabled:cursor-not-allowed disabled:opacity-50"
+              [disabled]="!canSave()" (click)="save()">{{ busy() ? 'Please wait…' : 'Save' }}</button>
+    </div>
+  </header>
+
+  @if (error()) { <p class="mb-3 rounded-xl bg-red-50 px-4 py-3 text-sm text-red-700" role="alert">{{ error() }}</p> }
+  @if (success()) { <p class="mb-3 rounded-xl bg-[#e7f4f6] px-4 py-3 text-sm" role="status">{{ success() }}</p> }
+
+  <section class="rounded-2xl bg-white p-3 sm:p-6 lg:p-10">
+    @if (tab() === 'build') {
+      @if (locked()) {
+        <p class="mb-4 rounded-xl bg-amber-50 px-4 py-3 text-sm">Learners have started this assignment. You can change only the due date and your reference answers.</p>
+      }
+      <div class="grid gap-3 sm:grid-cols-2 xl:grid-cols-[1.27fr_1.27fr_1fr_1fr] xl:gap-4">
+        <label class="flex min-h-[84px] items-center gap-3 rounded-2xl bg-[#f5f5f5] px-6">
+          <input type="checkbox" class="grid size-5 appearance-none place-items-center rounded bg-white font-bold text-[#65bacc] checked:after:content-['✓']" [checked]="form().textReply" [disabled]="locked()"
+                 (change)="patch({ textReply: $any($event.target).checked })" />
+          Text Assignment
+        </label>
+        <label class="flex min-h-[84px] items-center gap-3 rounded-2xl bg-[#f5f5f5] px-6">
+          <input type="checkbox" class="grid size-5 appearance-none place-items-center rounded bg-white font-bold text-[#65bacc] checked:after:content-['✓']" [checked]="form().fileReply" [disabled]="locked()"
+                 (change)="patch({ fileReply: $any($event.target).checked })" />
+          Upload Assignment
+        </label>
+        <label class="flex min-h-[84px] items-center gap-4 rounded-2xl bg-[#f5f5f5] px-6 xl:ml-4" title="Maximum points for each question">
+          Points
+          <input type="text" inputmode="numeric" class="min-w-0 flex-1 rounded bg-transparent text-right text-sm placeholder:text-neutral-400"
+                 placeholder="Enter the Number" aria-label="Points per question" [value]="form().points" [disabled]="locked()"
+                 (input)="patch({ points: $any($event.target).value })" />
+        </label>
+        <div class="relative flex min-h-[84px] items-center justify-between gap-2 rounded-2xl bg-[#f5f5f5] px-6">
+          <span>Due Date</span>
+          <span class="ml-auto text-sm">{{ dueLabel() }}</span>
+          @if (form().dueDate) {
+            <button type="button" class="text-neutral-400" aria-label="Clear due date" (click)="patch({ dueDate: '' })">×</button>
+          }
+          <button type="button" class="rounded p-1 text-[#65bacc]" aria-label="Choose due date" (click)="pickDate(date)">
+            <svg class="size-5" viewBox="0 0 24 24" fill="currentColor" aria-hidden="true"><path d="M7 2h2v2h6V2h2v2h3a1 1 0 0 1 1 1v4H3V5a1 1 0 0 1 1-1h3V2ZM3 11h18v9a1 1 0 0 1-1 1H4a1 1 0 0 1-1-1v-9Z"/></svg>
+          </button>
+          <input #date type="date" class="pointer-events-none absolute bottom-2 right-6 size-px opacity-0" tabindex="-1" aria-hidden="true"
+                 [min]="today" [value]="form().dueDate" (change)="patch({ dueDate: date.value })" />
+        </div>
+      </div>
+      @for (message of [replyError(), pointsError(), dueError()]; track $index) {
+        @if (message) { <p class="mt-2 text-sm text-red-600" role="alert">{{ message }}</p> }
+      }
+
+      @for (q of form().questions; track q.key; let i = $index) {
+        <article class="mt-6 rounded-2xl bg-[#f5f5f5] p-3 sm:p-6 lg:mt-8 lg:px-10 lg:pb-9">
+          <div class="mb-5 flex flex-wrap items-center justify-between gap-3">
+            <h2 class="text-xl">Question - {{ i < 9 ? '0' : '' }}{{ i + 1 }}</h2>
+            @if (!locked()) {
+              <div class="flex items-center gap-4">
+                <button type="button" class="grid size-10 place-items-center rounded-full bg-[#65bacc] text-white" aria-label="Delete question" title="Delete" (click)="remove(q)">
+                  <svg class="size-5" viewBox="0 0 24 24" fill="currentColor" aria-hidden="true"><path d="M9 3h6l1 2h4v2H4V5h4l1-2ZM6 9h12l-1 12H7L6 9Z"/></svg>
+                </button>
+                <button type="button" class="grid size-10 place-items-center rounded-full bg-[#65bacc] text-white" aria-label="Duplicate question" title="Duplicate"
+                        [disabled]="q.uploading.length > 0" (click)="duplicate(i)">
+                  <svg class="size-5" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><rect x="8" y="8" width="12" height="12" rx="2" fill="currentColor"/><path d="M4 16V5a1 1 0 0 1 1-1h11"/></svg>
+                </button>
+                <button type="button" class="h-10 rounded-lg bg-white px-4 text-sm" (click)="add()">+Add</button>
+              </div>
+            }
+          </div>
+
+          <div class="grid gap-4 lg:gap-6" [class.lg:grid-cols-2]="form().textReply || form().fileReply">
+            <div class="flex min-w-0 flex-col gap-4 lg:gap-6">
+              <ng-container *ngTemplateOutlet="drop_; context: { q: q, side: 'question', file: q.questionFile, label: 'Upload question', error: q.questionError, off: locked() }" />
+              <div class="flex flex-1 flex-col rounded-2xl bg-white p-4 sm:p-6">
+                <textarea class="min-h-56 w-full flex-1 resize-none text-base placeholder:text-[#505050]" placeholder="Enter Question" aria-label="Question text"
+                          [value]="q.text" [readOnly]="locked()" (input)="edit(q.key, { text: $any($event.target).value })"></textarea>
+                <p class="text-right text-sm" [class]="q.text.length > 2000 ? 'text-red-600' : 'text-neutral-400'">
+                  {{ q.text ? q.text.length + ' / 2000' : 'Maximum 2000 characters' }}
+                </p>
+              </div>
+            </div>
+            @if (form().textReply || form().fileReply) {
+              <div class="flex min-w-0 flex-col gap-4 lg:gap-6">
+                @if (form().fileReply) {
+                  <ng-container *ngTemplateOutlet="drop_; context: { q: q, side: 'answer', file: q.answerFile, label: 'Upload Answer', error: q.answerError, off: false }" />
+                }
+                @if (form().textReply) {
+                  <div class="flex flex-1 flex-col rounded-2xl bg-white p-4 sm:p-6">
+                    <textarea class="min-h-56 w-full flex-1 resize-none text-base placeholder:text-[#505050]" placeholder="Enter Answer" aria-label="Reference answer (not shown to learners)"
+                              [value]="q.modelAnswer" (input)="edit(q.key, { modelAnswer: $any($event.target).value })"></textarea>
+                    <p class="text-right text-sm" [class]="q.modelAnswer.length > 5000 ? 'text-red-600' : 'text-neutral-400'">
+                      {{ q.modelAnswer ? q.modelAnswer.length + ' / 5000' : 'Maximum 5000 characters' }}
+                    </p>
+                  </div>
+                }
+              </div>
+            }
+          </div>
+          @if (questionProblem(q); as problem) { <p class="mt-2 text-sm text-red-600" role="alert">{{ problem }}</p> }
+        </article>
+      } @empty {
+        <div class="mt-6 rounded-2xl bg-[#f5f5f5] p-10 text-center">
+          <p class="mb-3 text-sm">There are no questions yet.</p>
+          <button type="button" class="rounded-lg bg-white px-4 py-2 text-sm" (click)="add()">+Add question</button>
+        </div>
+      }
+    } @else if (submissions() === null) {
+      <p class="py-16 text-center text-sm" role="status">Loading submissions…</p>
+    } @else {
+      @for (s of submissions(); track s.id) {
+        <article class="mb-4 rounded-2xl bg-[#f5f5f5] p-4 sm:p-6">
+          <div class="flex flex-wrap items-center justify-between gap-2">
+            <h2 class="font-semibold">{{ s.learnerName }}</h2>
+            <span class="rounded-full bg-white px-3 py-1 text-xs">{{ s.status === 'REVIEWED' ? 'Reviewed' : 'Pending Review' }}</span>
+          </div>
+          <p class="text-xs text-neutral-500">Attempt {{ s.attemptNo }}, submitted {{ s.submittedAt | date: 'dd/MM/yyyy, h:mm a' }}</p>
+          <details class="mt-3 text-sm">
+            <summary class="cursor-pointer text-[#3b8d9e]">View answers</summary>
+            @for (q of form().questions; track q.key; let i = $index) {
+              <div class="mt-3 rounded-xl bg-white p-4">
+                <p class="whitespace-pre-line font-semibold">{{ i + 1 }}. {{ q.text || q.questionFile?.name }}</p>
+                @if (s.answers[i]) { <p class="mt-2 whitespace-pre-line break-words">{{ s.answers[i] }}</p> }
+                @if (s.files[i]) { <button type="button" class="mt-2 block break-all text-[#3b8d9e] underline" (click)="openSubmissionFile(s, i)">{{ s.files[i] }}</button> }
+                @if (!s.answers[i] && !s.files[i]) { <p class="mt-2 text-neutral-400">No answer</p> }
+                @if (q.modelAnswer) { <p class="mt-2 whitespace-pre-line text-xs text-neutral-500">Reference answer: {{ q.modelAnswer }}</p> }
+                @if (q.answerFile; as f) { <button type="button" class="mt-1 block text-xs underline" (click)="openFile(f)">Reference file: {{ f.name }}</button> }
+              </div>
+            }
+          </details>
+          @if (reviews()[s.id]; as r) {
+            <div class="mt-3 flex flex-wrap items-start gap-3 text-sm">
+              <input type="text" inputmode="numeric" class="h-10 w-36 rounded-lg bg-white px-3" [placeholder]="'Score (0-' + maxScore() + ')'"
+                     aria-label="Score" [value]="r.score" (input)="setReview(s.id, { score: $any($event.target).value })" />
+              <select class="h-10 rounded-lg bg-white px-3" aria-label="Result" (change)="setReview(s.id, { passed: $any($event.target).value === 'pass' })">
+                <option value="pass" [selected]="r.passed">Passed</option>
+                <option value="fail" [selected]="!r.passed">Failed</option>
+              </select>
+              <textarea class="min-h-10 min-w-52 flex-1 rounded-lg bg-white px-3 py-2" rows="1" maxlength="5000" placeholder="Feedback" aria-label="Feedback"
+                        [value]="r.feedback" (input)="setReview(s.id, { feedback: $any($event.target).value })"></textarea>
+              <button type="button" class="h-10 rounded-full bg-[#65bacc] px-6 text-white disabled:opacity-50" [disabled]="r.busy" (click)="saveScore(s)">
+                {{ r.busy ? 'Saving…' : 'Save Score' }}
+              </button>
+            </div>
+            @if (r.error) { <p class="mt-2 text-sm text-red-600" role="alert">{{ r.error }}</p> }
+          }
+        </article>
+      } @empty {
+        <p class="py-16 text-center text-sm">No learner has submitted this assignment yet.</p>
+      }
+    }
+  </section>
+</div>
+
+<ng-template #drop_ let-q="q" let-side="side" let-file="file" let-label="label" let-error="error" let-off="off">
+  <div>
+    <div class="flex min-h-[178px] flex-col items-center justify-center gap-2 rounded-2xl border-2 border-dashed border-[#65bacc] bg-white p-4 text-center"
+         (dragover)="$event.preventDefault()" (drop)="drop($event, q.key, side)">
+      @if (!off) {
+        <label class="flex cursor-pointer items-center gap-2 rounded-lg bg-[#f5f5f5] px-5 py-2 text-xs focus-within:outline">
+          <span class="text-[#65bacc]" aria-hidden="true">⬆</span> {{ label }}
+          <input type="file" class="sr-only" accept=".pdf,.doc,.docx" (change)="upload($any($event.target).files, q.key, side); $any($event.target).value = ''" />
+        </label>
+      }
+      @if (q.uploading.includes(side)) {
+        <p class="text-sm" role="status">Uploading…</p>
+      } @else if (file) {
+        <div class="flex max-w-full items-center gap-3 text-sm">
+          <button type="button" class="truncate underline" (click)="openFile(file)">{{ file.name }}</button>
+          <span class="shrink-0 text-xs text-neutral-500">{{ size(file.size) }}</span>
+          @if (!off) {
+            <button type="button" class="size-5 shrink-0 rounded-full bg-red-500 leading-none text-white" aria-label="Remove file"
+                    (click)="edit(q.key, side === 'question' ? { questionFile: null } : { answerFile: null })">×</button>
+          }
+        </div>
+        @if (!file.available) { <p class="text-xs text-red-600">This uploaded file is unavailable.</p> }
+      } @else {
+        <p class="text-sm">{{ off ? 'No file' : 'Choose a file or drag and drop it here' }}</p>
+        <p class="text-[11px]">Format allowed - PDF, DOC, DOCX</p>
+      }
+    </div>
+    @if (error) { <p class="mt-1 text-xs text-red-600" role="alert">{{ error }}</p> }
+  </div>
+</ng-template>
+
+@if (preview()) {
+  <div class="fixed inset-0 z-[90] grid place-items-center bg-black/50 p-4" (keydown.escape)="preview.set(false)">
+    <section class="max-h-[90vh] w-full max-w-3xl overflow-y-auto rounded-2xl bg-white p-5 font-dmsans text-[#505050] sm:p-7" role="dialog" aria-modal="true" aria-label="Assignment preview">
+      <div class="flex items-center justify-between gap-3">
+        <h2 class="text-lg font-semibold">Learner preview</h2>
+        <button type="button" class="rounded-full bg-[#f5f5f5] px-5 py-2 text-sm" (click)="preview.set(false)">Close</button>
+      </div>
+      <p class="mt-1 text-xs">Due date - {{ dueLabel() || 'No due date' }}</p>
+      @for (q of form().questions; track q.key; let i = $index) {
+        <div class="mt-4 rounded-xl bg-[#f5f5f5] p-4">
+          <p class="font-semibold">Question {{ i + 1 }}@if (form().points && !pointsError()) { <span class="ml-2 text-xs font-normal">{{ form().points }} points</span> }</p>
+          <p class="mt-2 whitespace-pre-line break-words text-sm">{{ q.text }}</p>
+          @if (q.questionFile) { <p class="mt-2 break-all text-sm underline">{{ q.questionFile.name }}</p> }
+          @if (form().fileReply) { <p class="mt-3 rounded-xl border border-dashed border-[#65bacc] bg-white p-3 text-center text-xs">Upload Answer (PDF, DOC, DOCX, up to 10 MB)</p> }
+          @if (form().textReply) { <textarea class="mt-3 h-28 w-full resize-none rounded-xl bg-white p-3 text-sm" placeholder="Type the answer" disabled></textarea> }
+        </div>
+      }
+    </section>
+  </div>
+}
+
+@if (confirm(); as c) {
+  <div class="fixed inset-0 z-[95] grid place-items-center bg-black/50 p-5" (keydown.escape)="answerConfirm(false)">
+    <section class="w-full max-w-md rounded-2xl bg-white p-7 font-dmsans text-[#505050]" role="alertdialog" aria-modal="true" [attr.aria-label]="c.title">
+      <h2 class="text-lg font-semibold">{{ c.title }}</h2>
+      <p class="mt-2 text-sm">{{ c.message }}</p>
+      <div class="mt-6 flex justify-end gap-3 text-sm">
+        <button type="button" class="rounded-full bg-[#f5f5f5] px-6 py-2" (click)="answerConfirm(false)">Cancel</button>
+        <button type="button" class="rounded-full bg-[#65bacc] px-6 py-2 text-white" (click)="answerConfirm(true)">{{ c.action }}</button>
+      </div>
+    </section>
+  </div>
+}

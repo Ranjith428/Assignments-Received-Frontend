@@ -190,7 +190,6 @@ export class AdminDashboard {
     if (isOrganizeRoute || /^\/admin-dashboard\/courses\/?$/.test(path)) {
       if (isOrganizeRoute || params.has('organize')) {
         return [
-          { label: 'Content Management', link: null, plain: true },
           { label: 'Course List', link: courseList, plain: true },
           { label: 'Organize Modules', link: null, plain: true },
         ];
@@ -235,7 +234,6 @@ export class AdminDashboard {
     const ebookMatch = /^\/admin-dashboard\/courses\/(\d+)\/sections\/\d+\/ebook(\/\d+)?\/?$/.exec(path);
     if (ebookMatch) {
       return [
-        { label: 'Content Management', link: null, plain: true },
         { label: 'Course List', link: courseList, plain: true },
         { label: 'Organize Modules', link: courseList, queryParams: { organize: ebookMatch[1] }, plain: true },
         { label: 'E-Book', link: null, plain: true },
@@ -243,10 +241,18 @@ export class AdminDashboard {
       ];
     }
 
+    const assignmentMatch = /^\/admin-dashboard\/courses\/(\d+)\/assignment-management\/?$/.exec(path);
+    if (assignmentMatch) {
+      return [
+        { label: 'Course List', link: courseList, plain: true },
+        { label: 'Organize Modules', link: courseList, queryParams: { organize: assignmentMatch[1] }, plain: true },
+        { label: 'Assignment Management', link: null, plain: true },
+      ];
+    }
+
     const certificateMatch = /^\/admin-dashboard\/courses\/(\d+)\/certificate\/?$/.exec(path);
     if (certificateMatch) {
       return [
-        { label: 'Content Management', link: null, plain: true },
         { label: 'Course List', link: courseList, plain: true },
         { label: 'Organize Modules', link: courseList, queryParams: { organize: certificateMatch[1] }, plain: true },
         { label: 'Certificate', link: null, plain: true },
@@ -256,7 +262,6 @@ export class AdminDashboard {
     if (/^\/admin-dashboard\/.*question-?bank/i.test(path)) {
       const courseId = this.findParam('courseId') ?? params.get('courseId');
       return [
-        { label: 'Content Management', link: null, plain: true },
         { label: 'Course List', link: courseList, plain: true },
         {
           label: 'Organize Modules',
@@ -271,7 +276,6 @@ export class AdminDashboard {
     if (/^\/admin-dashboard\/role\/?$/.test(path)) {
       const step = this.rolePageState.step();
       const crumbs: Breadcrumb[] = [
-        { label: 'Content Management', link: null, plain: true },
         {
           label: 'Role List',
           link: null,

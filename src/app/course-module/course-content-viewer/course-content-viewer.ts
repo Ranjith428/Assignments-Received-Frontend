@@ -35,6 +35,8 @@ import { QuizAttemptPage } from '../quiz-attempt/quiz-attempt'; // adjust the pa
 import { EbookSummary } from '../ebook/ebook-api.model';
 import { Section as EbookPage } from '../ebook/models';
 import { EbookReader } from '../ebook/ebook-reader/ebook-reader';
+import { AssignmentService, AssignmentSummary } from '../../services/assignment.service';
+import { AssignmentPage } from '../assignment/assignment';
 import { activityOrderKey, applyActivityOrder, readActivityOrder } from '../activity-order';
 
 type ViewMode = 'desktop' | 'tablet' | 'mobile';
@@ -68,7 +70,7 @@ const OFFICE_EXTENSIONS: ReadonlySet<string> = new Set(['docx', 'pptx', 'xlsx'])
 
 @Component({
   selector: 'app-course-content-viewer',
-  imports: [QuizAttemptPage, EbookReader],
+  imports: [QuizAttemptPage, EbookReader, AssignmentPage],
   host: { class: 'block' },
   templateUrl: './course-content-viewer.html',
   styleUrl: './course-content-viewer.css',
@@ -89,6 +91,37 @@ export class CourseContentViewer implements OnInit, AfterViewInit {
   private readonly courseService = inject(CourseManagementService);
   private readonly auth = inject(AuthService);
   private readonly studyTime = inject(StudyTimeService);
+  private readonly assignmentService = inject(AssignmentService);
+
+  // ---------- assignments (course level, shown after the section's tabs) ----------
+  /** null until loaded. */
+  private readonly assignments = signal<AssignmentSummary[] | null>(null);
+  private readonly assignmentPage = viewChild(AssignmentPage);
+
+  /** One "Assignments" tab; a course with several gets one tab per assignment, named by its title. */
+  readonly assignmentTabs = computed(() => {
+    const list = this.assignments();
+    if (!list) return [];
+    if (list.length > 1) return list.map(a => ({ key: `as-${a.id}`, id: a.id, label: a.title }));
+    return [{ key: 'as', id: list[0]?.id ?? null, label: 'Assignments' }];
+  });
+  readonly activeAssignment = computed(() => this.assignmentTabs().find(a => a.key === this.activeTabKey()) ?? null);
+
+  private loadAssignments(): void {
+    if (!this.courseId) return;
+    this.assignmentService
+      .list(this.courseId)
+      .pipe(
+        catchError(() => of([] as AssignmentSummary[])), // the tab still opens and shows its own error / Retry
+        takeUntilDestroyed(this.destroyRef),
+      )
+      .subscribe(list => this.assignments.set(list));
+  }
+
+  /** Asks before an unsubmitted attempt is thrown away. */
+  private canLeaveAssignment(): boolean {
+    return this.assignmentPage()?.canLeave() ?? true;
+  }
 
   /** Admins / instructors who may organize modules manage the quiz; everyone else (learners) attempts it. */
   private isLearnerView(): boolean {
@@ -171,6 +204,7 @@ export class CourseContentViewer implements OnInit, AfterViewInit {
     // Re-check the tab arrows whenever the tabs or the preview size change.
     effect(() => {
       this.tabs();
+      this.assignmentTabs();
       this.viewMode();
       this.tabStrip();
       setTimeout(() => this.updateTabScroll());
@@ -315,6 +349,7 @@ export class CourseContentViewer implements OnInit, AfterViewInit {
     this.loadCourseThumbnail();
     this.loadSections();
     this.loadProgress();
+    this.loadAssignments();
     // save the last bit of progress when the learner leaves the page
     this.destroyRef.onDestroy(() => this.flushAllProgress());
     this.trackStudyTime();
@@ -498,6 +533,10 @@ export class CourseContentViewer implements OnInit, AfterViewInit {
   onSectionChange(event: Event): void {
     const id = Number((event.target as HTMLSelectElement).value);
     if (!id) return;
+    if (!this.canLeaveAssignment()) {
+      (event.target as HTMLSelectElement).value = String(this.selectedSectionId());
+      return;
+    }
     this.openSection(id);
   }
 
@@ -811,6 +850,7 @@ export class CourseContentViewer implements OnInit, AfterViewInit {
   }
 
   selectTab(key: string): void {
+    if (key !== this.activeTabKey() && !this.canLeaveAssignment()) return;
     this.activeTabKey.set(key);
   }
 

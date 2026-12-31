@@ -211,7 +211,7 @@
         <div [id]="'section-panel-' + section.id" class="mt-2 space-y-2 px-2 pb-1">
           @for (
           activity of activitiesForSection(section.id);
-          track activity.id;
+          track activity.kind + activity.id;
           let activityIndex = $index
           ) {
           <!-- row click / Enter / Space call openActivity(); inner buttons stop propagation -->
@@ -259,7 +259,7 @@
                 </svg>
               </button>
             }
-            @if (canEditSection()) {
+            @if (canEditSection() && activity.kind !== 'Assignment') {
               <span class="cursor-grab select-none text-lg text-neutral-300 active:cursor-grabbing" draggable="true"
                 (click)="$event.stopPropagation()"
                 (dragstart)="startActivityDrag($event, section.id, activityIndex)" (dragend)="endActivityDrag()"
@@ -310,6 +310,13 @@
                       [style.--i]="2" [style.--r]="0"
                       (click)="openQuestionBankList(section.id)">
                       Question Bank
+                    </button>
+                  }
+                  @if (canAddAssignment()) {
+                    <button type="button" role="menuitem" data-no-teal-hover class="up-item"
+                      [style.--i]="3" [style.--r]="0"
+                      (click)="openAssignmentManagement(section.id)">
+                      Assignment Management
                     </button>
                   }
                   <div class="up-spacer" aria-hidden="true"></div>
@@ -430,7 +437,7 @@
       <div class="max-h-[60vh] overflow-y-auto px-6 py-5">
         @if (activitiesForSection(previewSection.id).length) {
         <ol class="space-y-3" aria-label="Section activities preview">
-          @for (activity of activitiesForSection(previewSection.id); track activity.id) {
+          @for (activity of activitiesForSection(previewSection.id); track activity.kind + activity.id) {
           <li class="rounded-xl border border-neutral-100 bg-[#f8f8f8] p-4">
             <p class="text-[10px] font-medium uppercase tracking-wide text-[#3e8d99]">
               {{ activity.kind }}

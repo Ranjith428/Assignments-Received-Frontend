@@ -1,0 +1,116 @@
+<div class="w-full font-sans text-[#505050]" [class]="embedded() ? '' : 'px-4 pb-6 pt-1 sm:px-5'">
+  @if (!embedded()) {
+    <a routerLink="../preview" class="text-xs text-neutral-500 hover:underline">Courses &gt; Course &gt; Assignments</a>
+    <h1 class="mt-4 text-xl font-semibold">Assignments</h1>
+    <p class="mb-4 text-xs text-neutral-500">Apply your learning, complete the assignment, and submit it for feedback</p>
+  }
+
+  @if (error()) { <p class="mb-3 rounded-xl bg-red-50 px-4 py-3 text-sm text-red-700" role="alert">{{ error() }}</p> }
+  @if (message()) { <p class="mb-3 rounded-xl bg-[#e7f4f6] px-4 py-3 text-sm" role="status">{{ message() }}</p> }
+
+  <section class="rounded-2xl bg-white p-4 sm:p-6">
+    @if (view(); as v) {
+      @if (attempting()) {
+        <div class="grid gap-4 lg:grid-cols-[minmax(0,1fr)_14rem]">
+          <div class="flex flex-col gap-4">
+            <div class="rounded-xl bg-[#f6f6f6] p-4">
+              <div class="min-h-36 rounded-lg bg-white p-4">
+                <h2 class="mb-3 font-semibold">Question {{ index() < 9 ? '0' : '' }}{{ index() + 1 }}</h2>
+                <p class="whitespace-pre-line text-sm">{{ v.questions[index()] }}</p>
+              </div>
+            </div>
+            <div class="rounded-xl bg-[#f6f6f6] p-4">
+              <div class="mb-3 flex flex-wrap items-center justify-between gap-2">
+                <h2 class="font-semibold">Answer</h2>
+                @if (submission()?.files?.[index()]; as name) {
+                  <span class="flex max-w-full items-center gap-3 rounded-lg bg-white px-3 py-1.5 text-xs">
+                    <span class="truncate">{{ name }}</span>
+                    <button type="button" class="size-4 shrink-0 rounded-full bg-red-500 leading-none text-white" aria-label="Remove file" [disabled]="busy()" (click)="removeFile()">×</button>
+                  </span>
+                }
+              </div>
+              <label class="mb-4 flex cursor-pointer flex-col items-center gap-1 rounded-xl border border-dashed border-[#65bacc] p-3 text-center text-[10px]"
+                     (dragover)="$event.preventDefault()" (drop)="drop($event)">
+                <span class="rounded bg-[#f6f6f6] px-6 py-1.5">↑ Upload Answer</span>
+                <span>Choose a file or drag and drop it here</span>
+                <span>Format allowed - PDF, DOC, DOCX (max 10 MB)</span>
+                <input type="file" class="sr-only" accept=".pdf,.doc,.docx" (change)="pick($any($event.target).files); $any($event.target).value = ''" />
+              </label>
+              <div class="rounded-lg bg-white p-4">
+                <textarea class="h-48 w-full resize-none text-sm outline-none" placeholder="Type the answer" aria-label="Type your answer"
+                          [value]="answers()[index()] || ''" (input)="type($any($event.target).value)"></textarea>
+                <p class="text-right text-xs" [class]="tooLong() ? 'text-red-600' : 'text-neutral-400'">
+                  {{ tooLong() ? 'Your answer exceeds the allowed character limit. Please shorten your response' : 'Maximum 5000 characters' }}
+                </p>
+              </div>
+            </div>
+          </div>
+
+          <aside class="flex flex-col gap-4">
+            <div class="rounded-xl bg-[#f6f6f6] p-4"><p class="font-semibold">Timer</p><p class="text-2xl">{{ clock(seconds()) }} Hrs</p></div>
+            <div class="grid max-h-80 grid-cols-4 content-start justify-items-center gap-3 overflow-y-auto rounded-xl bg-[#f6f6f6] p-4">
+              @for (q of v.questions; track $index) {
+                <button type="button" class="size-8 rounded-full text-sm outline-none focus-visible:ring-2 focus-visible:ring-[#65bacc]" (click)="goTo($index)"
+                        [class]="paletteClass($index)" [attr.aria-current]="$index === index() ? 'step' : null"
+                        [class.ring-2]="$index === index()" [class.ring-offset-2]="$index === index()" [class.ring-[#65bacc]]="$index === index()"
+                        [attr.aria-label]="'Question ' + ($index + 1) + ', ' + statusText($index)">{{ $index + 1 }}</button>
+              }
+            </div>
+            <div class="flex flex-col items-center rounded-xl bg-[#f6f6f6] p-4 text-xs">
+              <div class="space-y-3">
+                <p class="flex items-center gap-3"><span class="size-3.5 rounded-full bg-[#65bacc]"></span>Completed</p>
+                <p class="flex items-center gap-3"><span class="size-3.5 rounded-full bg-[#ff5555]"></span>Incomplete</p>
+                <p class="flex items-center gap-3"><span class="size-3.5 rounded-full bg-[#ffcc55]"></span>Not Saved</p>
+              </div>
+            </div>
+          </aside>
+        </div>
+
+        <!-- same columns as above: Previous / Next centred under the question, Cancel / Submit under the sidebar -->
+        <div class="mt-4 grid gap-3 text-xs lg:grid-cols-[minmax(0,1fr)_14rem] lg:gap-4">
+          <div class="flex justify-center gap-5">
+            <button type="button" class="w-24 rounded-full bg-[#f6f6f6] py-2 disabled:cursor-not-allowed disabled:opacity-40" [disabled]="index() === 0" (click)="goTo(index() - 1)">Previous</button>
+            <button type="button" class="w-24 rounded-full bg-[#f6f6f6] py-2 disabled:cursor-not-allowed disabled:opacity-40" [disabled]="index() === v.questions.length - 1" (click)="goTo(index() + 1)">Next</button>
+          </div>
+          <div class="flex justify-center gap-3 lg:justify-between">
+            <button type="button" class="w-24 rounded-full bg-[#f6f6f6] py-2" [disabled]="busy()" (click)="cancel()">Cancel</button>
+            <button type="button" class="w-24 rounded-full bg-[#65bacc] py-2 text-white disabled:opacity-40" [disabled]="!canSubmit()" (click)="submit()">{{ busy() ? 'Please wait…' : 'Submit' }}</button>
+          </div>
+        </div>
+      } @else if (submission(); as s) {
+        <div class="mx-auto max-w-3xl text-center">
+          <h2 class="text-5xl font-semibold text-[#65bacc]">Score</h2>
+          <div class="mx-auto my-5 grid size-56 place-items-center rounded-full"
+               [style.background]="'conic-gradient(#65bacc ' + (s.score ?? 0) + '%, #f4f4f4 0)'">
+            <div class="grid size-44 place-items-center rounded-full bg-white text-3xl font-semibold">{{ s.score ?? '—' }}/100</div>
+          </div>
+          <div class="flex flex-wrap justify-between gap-3 rounded-xl bg-[#f6f6f6] p-4 text-sm">
+            <div class="rounded-xl bg-white p-4 text-left"><p>Date - {{ s.submittedAt | date: 'dd-MMM-yyyy' }}</p><p class="mt-2">Attempts - {{ s.attemptNo }}/{{ v.maxAttempts }}</p></div>
+            <div class="rounded-xl bg-white p-4 text-left"><p>Time Taken</p><p class="text-2xl">{{ clock(s.timeSpentSeconds) }} Hrs</p></div>
+          </div>
+          <p class="mt-4">Status - {{ s.status === 'REVIEWED' ? (s.passed ? 'Passed' : 'Failed') : 'Awaiting review' }}</p>
+          <button type="button" class="my-3 rounded-full bg-[#65bacc] px-8 py-2 text-xs text-white disabled:opacity-40" [disabled]="!canRetake() || busy()" (click)="start()">Retake</button>
+          <div class="rounded-xl bg-[#f6f6f6] p-4"><div class="rounded-lg bg-white p-5 text-left text-sm">
+            <p class="mb-2 font-semibold">Feedback</p>
+            <p class="whitespace-pre-line">{{ s.status === 'REVIEWED' ? s.feedback || 'No written feedback.' : 'You’ll get feedback after the instructor/admin completes the assignment review' }}</p>
+          </div></div>
+        </div>
+      } @else {
+        <div class="text-center">
+          <div class="h-48 rounded-xl bg-gradient-to-br from-[#8d8d87] to-[#4d3426] sm:h-80" aria-hidden="true"></div>
+          <h2 class="mt-5 text-2xl font-semibold">Ready to take the assignment?</h2>
+          <p class="mt-2 text-sm">Test your knowledge and see how well you’ve understood the course content</p>
+          <p class="mt-3 text-xs font-semibold">Due date - {{ v.dueAt | date: 'dd-MMM-yyyy, h:mm a' }}</p>
+          @if (!v.open) { <p class="mt-2 text-sm text-red-600">Assignment is closed because the due date has passed.</p> }
+          <button type="button" class="my-4 rounded-full bg-[#65bacc] px-6 py-2 text-xs text-white disabled:opacity-40" [disabled]="!v.open || busy()" (click)="start()">Start Assignment</button>
+        </div>
+      }
+    } @else if (loading() || busy()) {
+      <p class="py-16 text-center text-sm" role="status">Loading…</p>
+    } @else if (error()) {
+      <button type="button" class="mx-auto block underline" (click)="load()">Retry</button>
+    } @else {
+      <p class="py-16 text-center text-sm">No assignments for this course yet.</p>
+    }
+  </section>
+</div>

@@ -28,6 +28,7 @@ import { EbookImportService } from '../ebook/ebook-import';
 import { EbookSummary } from '../ebook/ebook-api.model';
 import { EbookManagementService } from '../../services/ebook-management.service';
 import { EbookStartModal } from '../ebook/ebook-start-modal';
+import { AssignmentService, AssignmentSummary } from '../../services/assignment.service';
 import { Section as EbookSection } from '../ebook/models';
 import { MultimediaManagementService } from '../../services/multimedia-management.service';
 import { MultimediaResource, MultimediaSaveResult } from '../multimedia.model';
@@ -55,7 +56,7 @@ const EMOJI_PATTERN = /[\p{Extended_Pictographic}\p{Emoji_Modifier}\p{Regional_I
 const NAME_EMOJI_MESSAGE = 'Emojis are not allowed.';
 
 /* ---- Activities: Multimedia and Question Bank are live; Ebook comes in the next phase ---- */
-export type ActivityKind = 'Ebook' | 'Multimedia' | 'Question Bank';
+export type ActivityKind = 'Ebook' | 'Multimedia' | 'Question Bank' | 'Assignment';
 export interface SectionActivity {
   /** Multimedia resource id OR question bank id - ids of different kinds can be equal, so track by kind + id. */
   id: number;
@@ -109,8 +110,9 @@ export class OrganizeSections implements OnInit, AfterViewInit, OnDestroy {
   readonly certificateSaved = signal(false);
   readonly certificateConfirmOpen = signal(false);
   readonly certificateRemoving = signal(false);
+  protected readonly canAddAssignment = computed(() => this.auth.can(FEATURE.COURSE_ORGANIZE, 'update'));
   protected readonly canAddActivity = computed(
-    () => this.canAddEbook() || this.canAddMultimedia() || this.canAddQuestionBank(),
+    () => this.canAddEbook() || this.canAddMultimedia() || this.canAddQuestionBank() || this.canAddAssignment(),
   );
 
   /** Edit an activity (Ebook / Multimedia / Question Bank)? */
@@ -120,7 +122,7 @@ export class OrganizeSections implements OnInit, AfterViewInit, OnDestroy {
 
   /** Delete an activity (Ebook / Multimedia / Question Bank)? */
   protected canDeleteActivity(kind: ActivityKind): boolean {
-    return this.auth.can(this.featureOf(kind), kind === 'Question Bank' ? 'update' : 'delete');
+    return this.auth.can(this.featureOf(kind), kind === 'Question Bank' || kind === 'Assignment' ? 'update' : 'delete');
   }
 
   private featureOf(kind: ActivityKind): string {
@@ -130,6 +132,7 @@ export class OrganizeSections implements OnInit, AfterViewInit, OnDestroy {
       case 'Multimedia':
         return FEATURE.MULTIMEDIA;
       case 'Question Bank':
+      case 'Assignment':
         return FEATURE.COURSE_ORGANIZE;
     }
   }
@@ -221,6 +224,8 @@ export class OrganizeSections implements OnInit, AfterViewInit, OnDestroy {
    * Ebook + Multimedia rows can be re-ordered with drag & drop (activityOrderBySection);
    * Question Banks stay after them whatever the custom order is.
    */
+  private readonly assignmentService = inject(AssignmentService);
+  private readonly assignments = signal<AssignmentSummary[]>([]);
   private readonly activitiesBySection = computed(() => {
     const ebooks = this.ebooksBySection();
     const resources = this.resourcesBySection();
@@ -256,6 +261,13 @@ export class OrganizeSections implements OnInit, AfterViewInit, OnDestroy {
         })),
       ]);
     }
+    // Assignments come last. One without a section (older, or its section was deleted) is shown in the first section.
+    const sections = this.sections();
+    for (const a of [...this.assignments()].sort((x, y) => x.id - y.id)) {
+      const sectionId = sections.find(s => s.id === a.sectionId)?.id ?? sections[0]?.id;
+      if (sectionId === undefined) continue;
+      map.set(sectionId, [...(map.get(sectionId) ?? []), { id: a.id, kind: 'Assignment' as const, title: a.title }]);
+    }
     return map;
   });
 
@@ -286,6 +298,31 @@ export class OrganizeSections implements OnInit, AfterViewInit, OnDestroy {
   ngOnInit(): void {
     this.loadSections();
     this.loadCertificateState();
+    this.loadAssignments();
+  }
+
+  private loadAssignments(): void {
+    if (!this.canAddAssignment()) return;
+    this.assignmentService
+      .list(this.course.id)
+      .pipe(takeUntilDestroyed(this.destroyRef))
+      .subscribe({
+        next: list => this.assignments.set(list),
+        error: () => this.showToast('Assignments could not be loaded.'),
+      });
+  }
+
+  private removeAssignment(id: number): void {
+    this.assignmentService
+      .delete(id)
+      .pipe(takeUntilDestroyed(this.destroyRef))
+      .subscribe({
+        next: () => {
+          this.assignments.update(list => list.filter(a => a.id !== id));
+          this.showToast('Assignment deleted successfully.');
+        },
+        error: (err: unknown) => this.showToast(this.messageOf(err)),
+      });
   }
 
   /** Is there a saved certificate for this course? (the Certificate row under the sections) */
@@ -797,6 +834,8 @@ export class OrganizeSections implements OnInit, AfterViewInit, OnDestroy {
   openActivity(sectionId: number, activity: SectionActivity): void {
     if (activity.kind === 'Question Bank') {
       this.openQuestionBankList(sectionId, activity);
+    } else if (activity.kind === 'Assignment') {
+      this.openAssignmentManagement(sectionId, activity.id);
     } else {
       this.openResourceDialog(activity.kind, sectionId, activity);
     }
@@ -875,6 +914,8 @@ export class OrganizeSections implements OnInit, AfterViewInit, OnDestroy {
     this.activityConfirmMessage.set(
       activity.kind === 'Question Bank'
         ? `Are you sure you want to delete "${activity.title}"? All its sections and questions will be removed. This action cannot be undone.`
+        : activity.kind === 'Assignment'
+        ? `Are you sure you want to delete "${activity.title}"? Learner submissions for it will be deleted too. This action cannot be undone.`
         : `Are you sure you want to delete "${activity.title}"? This action cannot be undone.`,
     );
     this.activityConfirmOpen.set(true);
@@ -889,6 +930,8 @@ export class OrganizeSections implements OnInit, AfterViewInit, OnDestroy {
       // a Question Bank row is deleted through the question-bank API, not the multimedia API
       if (target.activity.kind === 'Question Bank') {
         this.removeBank(target.sectionId, target.activity.id);
+      } else if (target.activity.kind === 'Assignment') {
+        this.removeAssignment(target.activity.id);
       } else if (target.activity.kind === 'Ebook') {
         this.removeEbook(target.sectionId, target.activity.id);
       } else {
@@ -1011,6 +1054,14 @@ export class OrganizeSections implements OnInit, AfterViewInit, OnDestroy {
       return;
     }
     this.createBankAndOpen(sectionId);
+  }
+
+  /** Add Activity -> Assignment Management (new), or a click on a saved assignment row (edit). */
+  openAssignmentManagement(sectionId: number, assignmentId?: number): void {
+    this.activityMenuSectionId.set(null);
+    void this.router.navigate(['/admin-dashboard', 'courses', this.course.id, 'assignment-management'], {
+      queryParams: assignmentId ? { assignmentId } : { sectionId },
+    });
   }
 
   private createBankAndOpen(sectionId: number): void {

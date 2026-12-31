@@ -1,4 +1,4 @@
-import { Component, HostListener, OnInit, computed, inject, signal } from '@angular/core';
+import { Component, HostListener, OnInit, computed, inject, signal, viewChild } from '@angular/core';
 import { CurrencyPipe } from '@angular/common';
 import {
   AbstractControl,
@@ -15,6 +15,7 @@ import { PackageRecord, PackageService } from '../../services/package.service';
 import { CheckoutService } from '../../services/checkout.service';
 import { AuthService } from '../../services/auth';
 import { PendingSignupService } from '../../services/pending-signup.service';
+import { BillingResult, OnlineBanking } from '../online-banking/online-banking';
 
 /** Adjust to match app.routes.ts. */
 const SUBSCRIPTION_PATH = '/admin-dashboard/subscription';
@@ -23,7 +24,7 @@ const serverActionErrorMessage =
   'Unable to complete the requested action due to a server error. Please try again later.';
 const isServerError = (status?: number): boolean => status === 0 || (status ?? 0) >= 500;
 
-type PaymentMethod = 'stripe' | 'wallet' | 'card' | 'paypal';
+type PaymentMethod = 'stripe' | 'wallet' | 'card' | 'paypal' | 'online-banking';
 type ModalName = 'bank' | 'paypal' | 'wallet';
 type PaypalStep = 'email' | 'password';
 
@@ -49,7 +50,7 @@ function cardNumberLength(control: AbstractControl<string>): ValidationErrors | 
 
 @Component({
   selector: 'app-payment-gateway',
-  imports: [ReactiveFormsModule, CurrencyPipe, A11yModule],
+  imports: [ReactiveFormsModule, CurrencyPipe, A11yModule, OnlineBanking],
   templateUrl: './payment-gateway.html',
   styleUrl: './payment-gateway.css',
 })
@@ -326,6 +327,10 @@ export class PaymentGateway implements OnInit {
       this.paymentError.set('Please select a payment method.');
       return;
     }
+    if (this.paymentMethod() === 'online-banking') {
+      this.onlineBanking()?.open();
+      return;
+    }
     if (this.paymentMethod() !== 'card') {
       this.paymentError.set(NOT_CONNECTED_MESSAGE);
       return;
@@ -408,6 +413,56 @@ export class PaymentGateway implements OnInit {
           this.otpVerified.set(false);
         },
       });
+  }
+
+  // ---- Online banking ------------------------------------------------------------
+
+  private readonly onlineBanking = viewChild(OnlineBanking);
+
+  /** Route canDeactivate: asks before leaving in the middle of an online banking payment. */
+  canLeave(): boolean {
+    return this.onlineBanking()?.canLeave() ?? true;
+  }
+
+  /** Billing values for online banking, or the names of the fields still missing. */
+  protected readonly billingForOnlineBanking = (): BillingResult => {
+    this.billingForm.markAllAsTouched();
+    if (this.billingForm.invalid) {
+      const labels: Record<string, string> = {
+        country: 'Country',
+        email: 'Billing email',
+        firstName: 'First name',
+        address: 'Address',
+        city: 'City',
+        postalCode: 'Postal code',
+        acceptedTerms: 'Terms of Service',
+      };
+      return {
+        missing: Object.entries(this.billingForm.controls)
+          .filter(([, control]) => control.invalid)
+          .map(([name]) => labels[name] ?? name),
+      };
+    }
+    const billing = this.billingForm.getRawValue();
+    return {
+      billing: {
+        firstName: billing.firstName.trim(),
+        lastName: billing.lastName.trim(),
+        companyName: billing.companyName.trim(),
+        email: billing.email.trim(),
+        address: billing.address.trim(),
+        city: billing.city.trim(),
+        postalCode: billing.postalCode.trim(),
+        state: billing.state.trim(),
+        country: this.countryOptions.find((c) => c.code === billing.country)?.name ?? billing.country,
+      },
+    };
+  };
+
+  protected onOnlineBankingPaid(planName: string): void {
+    this.wipeSensitiveData();
+    this.checkout.clear();
+    void this.router.navigate([SUBSCRIPTION_PATH], { state: { purchased: true, planName } });
   }
 
   /** Names of the card / billing fields that are still invalid, so the error says exactly what to fix. */

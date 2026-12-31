@@ -17,6 +17,7 @@ export interface ProfileData {
   email: string;
   role: string;
   active: boolean;
+  status: 'Active' | 'Inactive' | 'Suspended';
   department: string | null;
   organizationName: string | null;
   organizationAddress: string | null;

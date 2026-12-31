@@ -34,7 +34,6 @@ const GENERIC_ERROR = 'Unable to load the course sections. Please try again.';
 
 @Component({
   selector: 'app-course-preview',
-  imports: [],
   host: { class: 'block' },
   templateUrl: './course-preview.html',
   styleUrl: './course-preview.css',

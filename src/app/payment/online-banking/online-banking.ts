@@ -1,237 +1,349 @@
-import { Component, HostListener, OnDestroy, computed, signal } from '@angular/core';
+import { Component, HostListener, OnDestroy, computed, inject, input, output, signal } from '@angular/core';
 import { FormControl, FormGroup, ReactiveFormsModule, Validators } from '@angular/forms';
 import { A11yModule } from '@angular/cdk/a11y';
+import { Subscription, finalize } from 'rxjs';
+import { AuthService } from '../../services/auth';
+import { BillingInfoPayload } from '../../services/package.service';
+import { Bank, BankChallenge, OnlineBankingService } from '../../services/online-banking.service';
 
-interface Bank {
-  name: string;
-  shortName: string;
-  /** Only used to load the bank's favicon in the picker. */
-  domain: string;
-}
+/** The billing form values, or the names of the fields still missing. */
+export type BillingResult = { billing: BillingInfoPayload } | { missing: string[] };
 
-/** Banks shown before the person taps "View all banks". */
-const INITIAL_BANK_COUNT = 9;
-const OTP_RESEND_COOLDOWN_MS = 30_000;
+type Stage = 'closed' | 'banks' | 'login' | 'otp';
 
-const NOT_CONNECTED_MESSAGE =
-  'Online banking is not connected yet. Please close this window and pay with a credit card.';
+const SEARCH_LIMIT = 100;
+const LOGOS = new Set(['SBI', 'HDFC', 'ICICI', 'AXIS', 'CANARA', 'INDIAN']);
+/** Banks without a local logo file: the icon is loaded from the bank's website domain. */
+const ICON_DOMAINS: Record<string, string> = {
+  KOTAK: 'kotak.com',
+  PNB: 'pnbindia.in',
+  BOB: 'bankofbaroda.in',
+  UNION: 'unionbankofindia.co.in',
+  IDFC: 'idfcfirstbank.com',
+  YES: 'yesbank.in',
+  INDUSIND: 'indusind.com',
+};
 
 /**
- * Online banking flow: pick bank -> bank login -> OTP.
- * UI PREVIEW ONLY: no bank is contacted, nothing is sent to any server, and the
- * typed credentials are wiped as soon as a popup closes. The real purchase only
- * happens through the credit-card route (POST /api/packages/purchase).
+ * Online banking payment method: the radio row plus the popups (bank -> login -> OTP).
+ * The server verifies the bank login and OTP and assigns the package.
  */
 @Component({
   selector: 'app-online-banking',
   imports: [ReactiveFormsModule, A11yModule],
   templateUrl: './online-banking.html',
   styleUrl: './online-banking.css',
+  host: { class: 'block' },
 })
 export class OnlineBanking implements OnDestroy {
-  private readonly banks: readonly Bank[] = [
-    { name: 'State Bank of India', shortName: 'SBI', domain: 'sbi.co.in' },
-    { name: 'HDFC Bank', shortName: 'HDFC', domain: 'hdfcbank.com' },
-    { name: 'ICICI Bank', shortName: 'ICICI', domain: 'icicibank.com' },
-    { name: 'Axis Bank', shortName: 'Axis', domain: 'axisbank.com' },
-    { name: 'Kotak Mahindra Bank', shortName: 'Kotak', domain: 'kotak.com' },
-    { name: 'Punjab National Bank', shortName: 'PNB', domain: 'pnbindia.in' },
-    { name: 'Bank of Baroda', shortName: 'BoB', domain: 'bankofbaroda.in' },
-    { name: 'Canara Bank', shortName: 'Canara', domain: 'canarabank.com' },
-    { name: 'Union Bank of India', shortName: 'Union', domain: 'unionbankofindia.co.in' },
-    { name: 'IDFC FIRST Bank', shortName: 'IDFC', domain: 'idfcfirstbank.com' },
-    { name: 'Yes Bank', shortName: 'Yes Bank', domain: 'yesbank.in' },
-    { name: 'IndusInd Bank', shortName: 'IndusInd', domain: 'indusind.com' },
-    { name: 'JPMorgan Chase', shortName: 'Chase', domain: 'chase.com' },
-    { name: 'Bank of America', shortName: 'BofA', domain: 'bankofamerica.com' },
-    { name: 'Wells Fargo', shortName: 'Wells Fargo', domain: 'wellsfargo.com' },
-    { name: 'Citibank', shortName: 'Citi', domain: 'citi.com' },
-    { name: 'HSBC', shortName: 'HSBC', domain: 'hsbc.com' },
-    { name: 'Barclays', shortName: 'Barclays', domain: 'barclays.co.uk' },
-  ];
+  private readonly api = inject(OnlineBankingService);
+  private readonly auth = inject(AuthService);
 
-  // ---- Popup state --------------------------------------------------------
-  protected readonly bankSelectionOpen = signal(false);
-  protected readonly bankLoginOpen = signal(false);
-  protected readonly otpVerificationOpen = signal(false);
+  readonly packageId = input.required<number>();
+  readonly billingProvider = input.required<() => BillingResult>();
+  readonly checked = input(false);
 
+  readonly chosen = output<void>();
+  readonly paid = output<void>();
+
+  protected readonly stage = signal<Stage>('closed');
+  protected readonly busy = signal(false);
+  protected readonly resending = signal(false);
+  protected readonly error = signal('');
+  protected readonly notice = signal('');
+
+  // ---- Bank list -------------------------------------------------------------
+  private readonly banks = signal<Bank[]>([]);
+  protected readonly banksLoading = signal(false);
+  protected readonly banksError = signal('');
   protected readonly searchText = signal('');
   protected readonly showAllBanks = signal(false);
   protected readonly selectedBank = signal<Bank | null>(null);
-  protected readonly showPassword = signal(false);
-  protected readonly statusMessage = signal('');
+  protected readonly missingBilling = signal<string[]>([]);
 
-  /** Search narrows across ALL banks; without search only the first few show until "View all banks". */
+  protected readonly searchError = computed(() =>
+    this.searchText().length > SEARCH_LIMIT ? 'Search text cannot exceed 100 characters.' : '',
+  );
+
+  /** A search covers every bank; otherwise only the featured ones until "View all banks". */
   protected readonly visibleBanks = computed(() => {
-    const query = this.searchText().trim().toLowerCase();
+    const query = this.searchError() ? '' : this.searchText().trim().toLowerCase();
     if (query) {
-      return this.banks.filter(
+      return this.banks().filter(
         (b) => b.name.toLowerCase().includes(query) || b.shortName.toLowerCase().includes(query),
       );
     }
-    return this.showAllBanks() ? this.banks : this.banks.slice(0, INITIAL_BANK_COUNT);
+    return this.showAllBanks() ? this.banks() : this.banks().filter((b) => b.featured);
   });
 
-  // ---- Forms --------------------------------------------------------------
-  protected readonly bankLoginForm = new FormGroup({
-    userId: new FormControl('', {
-      nonNullable: true,
-      validators: [Validators.required, Validators.minLength(3), Validators.maxLength(50)],
-    }),
-    password: new FormControl('', {
-      nonNullable: true,
-      validators: [Validators.required, Validators.maxLength(50)],
-    }),
+  // ---- Forms ---------------------------------------------------------------
+  protected readonly loginForm = new FormGroup({
+    userId: new FormControl('', { nonNullable: true, validators: [Validators.required, Validators.maxLength(50)] }),
+    password: new FormControl('', { nonNullable: true, validators: [Validators.required, Validators.maxLength(50)] }),
   });
-
-  protected readonly otpForm = new FormGroup({
-    code: new FormControl('', { nonNullable: true, validators: [Validators.required, Validators.pattern(/^\d{6}$/)] }),
+  protected readonly otp = new FormControl('', {
+    nonNullable: true,
+    validators: [Validators.required, Validators.pattern(/^\d{6}$/)],
   });
+  protected readonly showPassword = signal(false);
 
-  private resendAvailableAt = 0;
-  private statusTimer: ReturnType<typeof setTimeout> | null = null;
-
-  constructor() {
-    // OTP accepts digits only (covers paste and drag-drop too).
-    this.otpForm.controls.code.valueChanges.subscribe((value) => {
-      const digits = value.replace(/\D/g, '').slice(0, 6);
-      if (digits !== value) {
-        this.otpForm.controls.code.setValue(digits, { emitEvent: false });
-      }
-    });
-  }
+  // ---- OTP session -----------------------------------------------------------
+  private challengeId = '';
+  protected readonly resendIn = signal(0);
+  private resendTimer: ReturnType<typeof setInterval> | null = null;
+  private request?: Subscription;
 
   ngOnDestroy(): void {
-    this.clearStatusTimer();
-    this.wipeCredentials();
+    this.reset();
   }
 
-  // ---- Step 1: choose a bank -------------------------------------------------------
+  // ---- Open / close ------------------------------------------------------------
 
-  protected openBankSelection(): void {
-    this.statusMessage.set('');
+  open(): void {
+    this.chosen.emit();
+    this.reset();
     this.searchText.set('');
     this.showAllBanks.set(false);
-    this.bankLoginOpen.set(false);
-    this.otpVerificationOpen.set(false);
-    this.bankSelectionOpen.set(true);
+    this.stage.set('banks');
+    if (!this.banks().length) this.loadBanks();
   }
 
-  protected updateSearch(value: string): void {
-    this.searchText.set(value.slice(0, 100));
+  /** Back button / backdrop: return to the Payment Methods page. */
+  protected close(): void {
+    if (this.busy()) return;
+    this.reset();
+    this.stage.set('closed');
   }
 
-  protected showAll(): void {
-    this.showAllBanks.set(true);
+  @HostListener('document:keydown.escape')
+  protected onEscape(): void {
+    if (this.stage() === 'banks') this.close();
+    else if (this.stage() === 'login') this.cancelLogin();
+    else if (this.stage() === 'otp') this.cancelOtp();
+  }
+
+  @HostListener('window:beforeunload', ['$event'])
+  protected onBeforeUnload(event: BeforeUnloadEvent): void {
+    if (this.stage() !== 'closed') event.preventDefault();
+  }
+
+  /** Used by the route's canDeactivate guard. No token = session expired, so never block that redirect. */
+  canLeave(): boolean {
+    return (
+      this.stage() === 'closed' ||
+      !this.auth.token() ||
+      window.confirm('Your online banking payment is not finished. Are you sure you want to leave this page?')
+    );
+  }
+
+  // ---- Step 1: choose a bank -----------------------------------------------------
+
+  protected loadBanks(): void {
+    this.banksLoading.set(true);
+    this.banksError.set('');
+    this.api
+      .banks()
+      .pipe(finalize(() => this.banksLoading.set(false)))
+      .subscribe({
+        next: (banks) => this.banks.set(banks),
+        error: (error) => this.banksError.set(this.messageFor(error)),
+      });
+  }
+
+  protected logoFor(bank: Bank): string {
+    return LOGOS.has(bank.code) ? `imgcomponent/banks/${bank.code.toLowerCase()}.png` : '';
+  }
+
+  protected iconFor(bank: Bank): string {
+    const domain = ICON_DOMAINS[bank.code];
+    return domain ? `https://www.google.com/s2/favicons?domain=${domain}&sz=128` : '';
   }
 
   protected chooseBank(bank: Bank): void {
+    if (this.stage() !== 'banks') return; // repeated clicks open the login once
     this.selectedBank.set(bank);
-    this.statusMessage.set('');
-    this.wipeCredentials();
-    this.bankSelectionOpen.set(false);
-    this.bankLoginOpen.set(true);
+    // Ask for missing billing details now, before any bank credentials are typed.
+    const result = this.billingProvider()();
+    if ('missing' in result) {
+      this.missingBilling.set(result.missing);
+      return;
+    }
+    this.missingBilling.set([]);
+    this.error.set('');
+    this.stage.set('login');
   }
 
-  // ---- Step 2: bank login ---------------------------------------------------------
+  // ---- Step 2: bank login -----------------------------------------------------------
 
   protected userIdError(): string {
-    const control = this.bankLoginForm.controls.userId;
-    if (!control.touched || !control.invalid) return '';
-    return control.hasError('required') ? 'User ID is required.' : 'User ID must be at least 3 characters.';
+    const control = this.loginForm.controls.userId;
+    if (control.hasError('maxlength')) return 'User ID must not exceed 50 characters.';
+    return control.touched && !control.value.trim() ? 'Enter a valid User ID.' : '';
   }
 
   protected passwordError(): string {
-    const control = this.bankLoginForm.controls.password;
-    return control.touched && control.invalid ? 'Password is required.' : '';
+    const control = this.loginForm.controls.password;
+    if (control.hasError('maxlength')) return 'Password must not exceed 50 characters.';
+    return control.touched && !control.value ? 'Enter your password.' : '';
   }
 
-  protected submitBankLogin(): void {
-    this.bankLoginForm.markAllAsTouched();
-    if (this.bankLoginForm.invalid) return;
+  protected submitLogin(): void {
+    this.loginForm.markAllAsTouched();
+    const bank = this.selectedBank();
+    const { userId, password } = this.loginForm.getRawValue();
+    if (this.busy() || !bank || this.loginForm.invalid || !userId.trim()) return;
 
-    // The password is not needed past this point, so it never stays in memory.
-    this.bankLoginForm.reset();
-    this.showPassword.set(false);
-    this.statusMessage.set('');
-    this.otpForm.reset();
-    this.resendAvailableAt = Date.now() + OTP_RESEND_COOLDOWN_MS;
-    this.bankLoginOpen.set(false);
-    this.otpVerificationOpen.set(true);
+    this.busy.set(true);
+    this.error.set('');
+    this.request = this.api
+      .login({ packageId: this.packageId(), bankCode: bank.code, userId: userId.trim(), password })
+      .pipe(finalize(() => this.busy.set(false)))
+      .subscribe({
+        next: (challenge) => {
+          this.clearForms();
+          this.startChallenge(challenge);
+          this.stage.set('otp');
+        },
+        error: (error) => {
+          this.loginForm.controls.password.reset();
+          this.showPassword.set(false);
+          this.error.set(this.messageFor(error));
+        },
+      });
   }
 
-  protected returnToBankSelection(): void {
-    this.wipeCredentials();
-    this.statusMessage.set('');
-    this.bankLoginOpen.set(false);
-    this.searchText.set('');
-    this.bankSelectionOpen.set(true);
+  /** Cancel on the login screen returns to bank selection. */
+  protected cancelLogin(): void {
+    this.request?.unsubscribe();
+    this.clearForms();
+    this.error.set('');
+    this.stage.set('banks');
   }
 
   // ---- Step 3: OTP ----------------------------------------------------------------
 
-  protected otpError(): string {
-    const control = this.otpForm.controls.code;
-    return control.touched && control.invalid ? 'Enter the 6 digit OTP.' : '';
+  protected onOtpInput(event: Event): void {
+    const field = event.target as HTMLInputElement;
+    field.value = field.value.replace(/\D/g, '').slice(0, 6);
+    this.otp.setValue(field.value);
+    this.error.set('');
   }
 
   protected resendOtp(): void {
-    const waitMs = this.resendAvailableAt - Date.now();
-    if (waitMs > 0) {
-      this.flashStatus(`Please wait ${Math.ceil(waitMs / 1000)} seconds before requesting another OTP.`);
+    if (this.resendIn() > 0 || this.resending() || this.busy()) return;
+    this.resending.set(true);
+    this.error.set('');
+    this.notice.set('');
+    this.request = this.api
+      .resendOtp(this.challengeId)
+      .pipe(finalize(() => this.resending.set(false)))
+      .subscribe({
+        next: (challenge) => {
+          this.otp.reset();
+          this.startChallenge(challenge);
+          this.notice.set('A new OTP has been issued.');
+        },
+        error: (error) => this.handleOtpError(error),
+      });
+  }
+
+  protected verify(): void {
+    if (this.busy() || !this.otp.value) return;
+    this.notice.set('');
+    if (this.otp.invalid) {
+      this.error.set('Enter a valid OTP.');
       return;
     }
-    this.resendAvailableAt = Date.now() + OTP_RESEND_COOLDOWN_MS;
-    this.otpForm.reset();
-    this.flashStatus(NOT_CONNECTED_MESSAGE);
+    const result = this.billingProvider()();
+    if ('missing' in result) {
+      this.error.set(`Please complete the required details: ${result.missing.join(', ')}.`);
+      return;
+    }
+
+    this.busy.set(true);
+    this.error.set('');
+    this.request = this.api
+      .verifyOtp(this.challengeId, this.otp.value, result.billing)
+      .pipe(finalize(() => this.busy.set(false)))
+      .subscribe({
+        next: () => {
+          this.reset();
+          this.stage.set('closed');
+          this.paid.emit();
+        },
+        error: (error) => this.handleOtpError(error),
+      });
   }
 
-  protected verifyOtp(): void {
-    this.otpForm.markAllAsTouched();
-    if (this.otpForm.invalid) return;
-    this.otpForm.reset();
-    // No bank is connected, so a code can never be confirmed here.
-    this.flashStatus(NOT_CONNECTED_MESSAGE);
+  /** Cancel on the OTP screen returns to the bank login screen. */
+  protected cancelOtp(): void {
+    if (this.busy()) return;
+    this.request?.unsubscribe();
+    this.clearForms();
+    this.error.set('');
+    this.notice.set('');
+    this.stage.set('login');
   }
 
-  protected returnToBankLogin(): void {
-    this.otpForm.reset();
-    this.statusMessage.set('');
-    this.otpVerificationOpen.set(false);
-    this.bankLoginOpen.set(true);
+  private handleOtpError(error: { status?: number; error?: { message?: string } }): void {
+    this.otp.reset();
+    this.error.set(this.messageFor(error));
+    // 410 = the bank session is over: start again from the login screen.
+    if (error?.status === 410) this.stage.set('login');
   }
 
-  // ---- Close everything --------------------------------------------------------------
+  // ---- Helpers -----------------------------------------------------------------
 
-  @HostListener('document:keydown.escape')
-  protected closeBankFlow(): void {
-    this.wipeCredentials();
-    this.clearStatusTimer();
-    this.statusMessage.set('');
-    this.bankSelectionOpen.set(false);
-    this.bankLoginOpen.set(false);
-    this.otpVerificationOpen.set(false);
-    this.selectedBank.set(null);
+  private startChallenge(challenge: BankChallenge): void {
+    this.challengeId = challenge.challengeId;
+    this.stopTimer();
+    this.resendIn.set(challenge.resendAfterSeconds);
+    this.resendTimer = setInterval(() => {
+      this.resendIn.update((seconds) => Math.max(0, seconds - 1));
+      if (this.resendIn() === 0) this.stopTimer();
+    }, 1000);
   }
 
-  // ---- Helpers --------------------------------------------------------------------
+  private messageFor(error: { status?: number; error?: { message?: string } }): string {
+    const status = error?.status ?? 0;
+    const message = error?.error?.message;
+    if (status === 0) return 'Please check your internet connection and try again.';
+    if (status === 401) {
+      // The auth interceptor is already redirecting to the Login page.
+      this.reset();
+      this.stage.set('closed');
+      window.alert('Your session has expired. Please log in again.');
+      return '';
+    }
+    if (status === 502 || status === 503 || status === 504) {
+      return message || 'The bank server is unavailable. Please try again later.';
+    }
+    if (status >= 500) {
+      return 'Unable to complete the requested action due to a server error. Please try again later.';
+    }
+    return message || 'Payment failed. Please try again.';
+  }
 
-  private wipeCredentials(): void {
-    this.bankLoginForm.reset();
-    this.otpForm.reset();
+  private clearForms(): void {
+    this.loginForm.reset();
+    this.otp.reset();
     this.showPassword.set(false);
   }
 
-  private flashStatus(message: string): void {
-    this.clearStatusTimer();
-    this.statusMessage.set(message);
-    this.statusTimer = setTimeout(() => this.statusMessage.set(''), 6000);
+  private reset(): void {
+    this.request?.unsubscribe();
+    this.stopTimer();
+    this.clearForms();
+    this.error.set('');
+    this.notice.set('');
+    this.missingBilling.set([]);
+    this.selectedBank.set(null);
   }
 
-  private clearStatusTimer(): void {
-    if (this.statusTimer !== null) {
-      clearTimeout(this.statusTimer);
-      this.statusTimer = null;
+  private stopTimer(): void {
+    if (this.resendTimer !== null) {
+      clearInterval(this.resendTimer);
+      this.resendTimer = null;
     }
   }
 }

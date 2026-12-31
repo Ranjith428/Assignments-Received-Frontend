@@ -4,6 +4,7 @@ import {
   ChangeDetectionStrategy,
   Component,
   DestroyRef,
+  ElementRef,
   HostListener,
   Injector,
   OnInit,
@@ -11,7 +12,9 @@ import {
   computed,
   inject,
   signal,
+  viewChild,
 } from '@angular/core';
+import { NgTemplateOutlet } from '@angular/common';
 import { takeUntilDestroyed } from '@angular/core/rxjs-interop';
 import {
   AbstractControl,
@@ -23,6 +26,7 @@ import {
   Validators,
 } from '@angular/forms';
 import { Observable, catchError, finalize, forkJoin, map, of, switchMap } from 'rxjs';
+import { AdminManagementService } from '../../services/admin-management.service';
 import { AuthService } from '../../services/auth';
 import { TokenStorageService } from '../../services/token-storage.service';
 import { ProfileData, ProfileService, ProfileTarget, ProfileUpdate } from '../../services/profile.service';
@@ -470,7 +474,7 @@ const safeServerMessage = (error: HttpErrorResponse, fallback: string): string =
 
 @Component({
   selector: 'app-edit-profile',
-  imports: [ReactiveFormsModule],
+  imports: [NgTemplateOutlet, ReactiveFormsModule],
   templateUrl: './edit-profile.html',
   styleUrl: './edit-profile.css',
   changeDetection: ChangeDetectionStrategy.OnPush,
@@ -480,6 +484,7 @@ export class EditProfile implements OnInit {
   private readonly auth = inject(AuthService);
   private readonly tokenStorage = inject(TokenStorageService);
   private readonly profileService = inject(ProfileService);
+  private readonly adminService = inject(AdminManagementService);
   private readonly router = inject(Router);
   private readonly route = inject(ActivatedRoute);
   private readonly destroyRef = inject(DestroyRef);
@@ -535,6 +540,21 @@ export class EditProfile implements OnInit {
   protected readonly filteredStates = computed(() => this.filterPlaces(this.stateOptions()));
   protected readonly filteredCities = computed(() => this.filterPlaces(this.cityOptions()));
 
+  /* ---- Admin status (Super Admin > Admins only) ---- */
+  /** Status as last loaded / saved; null until the profile has loaded. */
+  protected readonly savedStatus = signal<ProfileData['status'] | null>(null);
+  /** Account flag as last loaded / saved. A suspended admin is still "active". */
+  private readonly savedActive = signal(true);
+  /** Toggle position (not saved until Save is clicked). */
+  protected readonly active = signal(true);
+  private readonly statusChanged = computed(() => this.active() !== this.savedActive());
+  /** Badge text: the saved status, or the pending choice once the toggle has moved. */
+  protected readonly statusLabel = computed(() => {
+    if (!this.statusChanged()) return this.savedStatus();
+    return this.active() ? 'Active' : 'Inactive';
+  });
+  private readonly inactiveDialog = viewChild<ElementRef<HTMLDialogElement>>('inactiveDialog');
+
   /* ---- Save button: disabled until something differs from the loaded / last saved profile ---- */
   /** Form values as last loaded or saved (JSON of getRawValue()). */
   private readonly savedValues = signal('');
@@ -543,9 +563,10 @@ export class EditProfile implements OnInit {
   /** True while a newly picked profile / background picture is waiting to be saved. */
   private readonly pictureChanged = signal(false);
   /** Save is enabled only when at least one field (or a picture) has been changed. */
-  protected readonly hasChanges = computed(
+  private readonly hasProfileChanges = computed(
     () => this.pictureChanged() || this.currentValues() !== this.savedValues(),
   );
+  protected readonly hasChanges = computed(() => this.hasProfileChanges() || this.statusChanged());
 
   /** Pictures picked but not saved yet - they are uploaded only when Save is clicked, dropped on Cancel. */
   private pendingProfilePicture: File | null = null;
@@ -564,7 +585,7 @@ export class EditProfile implements OnInit {
   })();
 
   /** True when the super admin opened this screen from Admins (route admins/:userId/edit-profile). */
-  private readonly fromSuperAdmin = this.route.snapshot.data['profileScope'] === 'super-admin';
+  protected readonly fromSuperAdmin = this.route.snapshot.data['profileScope'] === 'super-admin';
 
   /** Whose profile the API calls read / write. */
   private readonly profileTarget: ProfileTarget =
@@ -952,6 +973,10 @@ export class EditProfile implements OnInit {
     this.clearPendingPictures();
     this.lastLoaded = profile;
     this.profileRole.set(profile.role ?? '');
+    // A backend without the `status` field still shows the toggle, based on `active`.
+    this.savedStatus.set(profile.status ?? (profile.active ? 'Active' : 'Inactive'));
+    this.savedActive.set(profile.active);
+    this.active.set(profile.active);
     this.applyEditability(profile.role ?? '');
 
     const storedTimeZone = profile.timeZone ?? '';
@@ -1137,6 +1162,41 @@ export class EditProfile implements OnInit {
   }
 
   /* ------------------------------------------------------------------------ */
+  /*  Admin status toggle                                                     */
+  /* ------------------------------------------------------------------------ */
+
+  /** Turning the toggle off asks for confirmation first; turning it on needs none. */
+  protected toggleStatus(): void {
+    if (this.saving()) return;
+    if (this.active()) {
+      this.inactiveDialog()?.nativeElement.showModal();
+    } else {
+      this.active.set(true);
+    }
+  }
+
+  protected confirmInactive(): void {
+    this.active.set(false);
+    this.inactiveDialog()?.nativeElement.close();
+  }
+
+  /** Saves a changed status. If that fails, the profile keeps the previous status. */
+  private saveStatus(
+    profile: ProfileData,
+    active: boolean,
+    onError: (error: HttpErrorResponse) => void,
+  ): Observable<ProfileData> {
+    if (this.managedUserId === null) return of(profile);
+    return this.adminService.setStatus(this.managedUserId, active ? 'Active' : 'Inactive').pipe(
+      map((row) => ({ ...profile, status: row.status, active: row.status !== 'Inactive' })),
+      catchError((error: HttpErrorResponse) => {
+        onError(error);
+        return of(profile);
+      }),
+    );
+  }
+
+  /* ------------------------------------------------------------------------ */
   /*  Save                                                                    */
   /* ------------------------------------------------------------------------ */
 
@@ -1169,6 +1229,14 @@ export class EditProfile implements OnInit {
     const profilePicture = this.pendingProfilePicture;
     const backgroundPicture = this.pendingBackgroundPicture;
     let pictureFailed = false;
+    let statusFailed = false;
+    const statusChanged = this.fromSuperAdmin && this.statusChanged();
+    const active = this.active();
+    // A status-only change does not rewrite the rest of the profile.
+    const profileSave =
+      this.hasProfileChanges() || !this.lastLoaded
+        ? this.profileService.updateMyProfile(payload, target)
+        : of(this.lastLoaded);
 
     // Pictures chosen on the screen are uploaded now (only on Save), after the profile fields are saved.
     const uploadStep = (
@@ -1188,14 +1256,25 @@ export class EditProfile implements OnInit {
         : of(profile);
 
     this.saving.set(true);
-    this.profileService
-      .updateMyProfile(payload, target)
+    profileSave
       .pipe(
         switchMap((profile) =>
           uploadStep(profile, profilePicture, (f) => this.profileService.uploadProfilePicture(f, target)),
         ),
         switchMap((profile) =>
           uploadStep(profile, backgroundPicture, (f) => this.profileService.uploadBackgroundPicture(f, target)),
+        ),
+        switchMap((profile) =>
+          statusChanged
+            ? this.saveStatus(profile, active, (error) => {
+                statusFailed = true;
+                this.saveError.set(
+                  error.status === 0
+                    ? 'No internet connection. The status was not changed.'
+                    : safeServerMessage(error, 'Unable to update the status. Please try again.'),
+                );
+              })
+            : of(profile),
         ),
         finalize(() => this.saving.set(false)),
         takeUntilDestroyed(this.destroyRef),
@@ -1205,7 +1284,7 @@ export class EditProfile implements OnInit {
           this.applyProfile(profile);
           // Header / session only follow the logged-in user's own edits, never another user's.
           if (this.managedUserId === null) this.syncAuthUser(profile);
-          if (!pictureFailed) this.saveSuccess.set('Profile updated successfully.');
+          if (!pictureFailed && !statusFailed) this.saveSuccess.set('Profile updated successfully.');
           this.autoHideMessages();
         },
         error: (error: HttpErrorResponse) => this.onSaveError(error),

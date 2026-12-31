@@ -161,6 +161,25 @@
               }
             </button>
             }
+
+            <!-- Assignments: same design as the content tabs, opens below in this page -->
+            @for (item of assignmentTabs(); track item.key) {
+            <button
+              type="button"
+              role="tab"
+              data-no-teal-hover
+              class="flex h-6 min-w-[86px] max-w-[160px] shrink-0 cursor-pointer items-center justify-center gap-1.5 rounded-full bg-[#f3f3f3] px-4 text-[9px] outline-none transition-colors hover:bg-[#ebebeb] focus-visible:ring-2 focus-visible:ring-[#61b7c5]/40"
+              [class]="activeTabKey() === item.key ? 'text-[#4b4b4b]' : 'text-neutral-500'"
+              [attr.aria-selected]="activeTabKey() === item.key"
+              [attr.title]="item.label"
+              (click)="selectTab(item.key)"
+            >
+              @if (activeTabKey() === item.key) {
+              <span class="size-1.5 shrink-0 rounded-full bg-[#61b7c5]" aria-hidden="true"></span>
+              }
+              <span class="truncate">{{ item.label }}</span>
+            </button>
+            }
           </div>
 
           <button
@@ -192,6 +211,12 @@
           <div class="h-12 animate-pulse rounded-lg bg-[#f3f3f3]"></div>
           }
         </div>
+        } @else if (activeAssignment(); as item) {
+        <h1 class="mb-2 text-[26px] font-medium leading-tight text-[#4b4b4b]">{{ item.label }}</h1>
+        <!-- The @for re-creates the page when the learner switches to another assignment tab -->
+        @for (id of [item.id]; track id) {
+          <app-assignment [embedded]="true" [assignmentId]="id" />
+        }
         } @else if (!tabs().length) {
         <div class="grid min-h-64 place-content-center text-center">
           <h1 class="text-[20px] font-medium text-[#4b4b4b]">No content yet</h1>

@@ -259,6 +259,16 @@
               </div>
             </div>
             </div>
+            @if (!signupMode) {
+              <app-online-banking
+                class="pm-group"
+                [packageId]="plan.id"
+                [billingProvider]="billingForOnlineBanking"
+                [checked]="paymentMethod() === 'online-banking'"
+                (chosen)="selectPaymentMethod('online-banking')"
+                (paid)="onOnlineBankingPaid(plan.name)"
+              />
+            }
             <div class="pm-group">
             <div class="flex min-h-12 items-center rounded-xl bg-[#f5f5f5] pr-1 transition hover:bg-[#f0f0f0] has-[:checked]:ring-1 has-[:checked]:ring-[#e5e5e5]">
               <label class="flex min-h-12 flex-1 cursor-pointer items-center gap-3 px-4">

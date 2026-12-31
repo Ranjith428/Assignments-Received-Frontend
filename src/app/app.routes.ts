@@ -12,8 +12,10 @@ import {
   roleGuard,
 } from './guards/role.guard';
 import { COURSE_ACCESS } from './config/admin-menu';
+import { assignmentReturnGuard } from './course-module/assignment-management/assignment-return';
 import { FEATURE, MENU } from './services/auth';
 import type { SettingsMenu } from './profile/settings/settings-menu/settings-menu';
+import type { PaymentGateway } from './payment/payment-gateway/payment-gateway';
 
 // /vativa-home/services: opens the home page, then scrolls to the Our Services section.
 const scrollToServices: CanActivateFn = () => {
@@ -61,6 +63,15 @@ const sharedDashboardChildren: Routes = [
     loadComponent: () =>
       import('./course-module/quiz-attempt/quiz-attempt').then((m) => m.QuizAttemptPage),
     title: 'Quiz',
+  },
+
+  {
+    path: 'courses/:courseId/assignments',
+    canActivate: [featureGuard(...COURSE_ACCESS)],
+    canDeactivate: [(page: { canLeave(): boolean }) => page.canLeave()],
+    loadComponent: () =>
+      import('./course-module/assignment/assignment').then((m) => m.AssignmentPage),
+    title: 'Assignments',
   },
 
   {
@@ -328,17 +339,10 @@ export const routes: Routes = [
       { path: '', redirectTo: 'admin-dashboard-home', pathMatch: 'full' },
       {
         path: 'admin-dashboard-home',
-        canActivate: [adminHomeGuard],
+        canActivate: [assignmentReturnGuard, adminHomeGuard],
         loadComponent: () =>
           import('./dashboard/admin-dashboard-home/admin-dashboard-home').then((m) => m.AdminDashboardHome),
         title: 'Dashboard',
-      },
-       {
-        path: 'discussion-forums',
-        canActivate: [adminHomeGuard],
-        loadComponent: () =>
-          import('./discussion-forums/discussion-forums').then((m) => m.DiscussionForums),
-        title: 'Discussion Forums',
       },
 
       // Role Management - company ADMIN only
@@ -380,6 +384,7 @@ export const routes: Routes = [
       {
         path: 'subscription/payment',
         canActivate: [companyAdminGuard],
+        canDeactivate: [(page: PaymentGateway) => page.canLeave()],
         loadComponent: () =>
           import('./payment/payment-gateway/payment-gateway').then((m) => m.PaymentGateway),
         title: 'Payment Method',
@@ -447,6 +452,18 @@ export const routes: Routes = [
         loadComponent: () =>
           import('./course-module/ebook/ebook-editor/ebook-editor').then((m) => m.EbookEditor),
         title: 'Ebook',
+      },
+
+      // Organize Modules -> Add Activity -> Assignment Management
+      {
+        path: 'courses/:courseId/assignment-management',
+        canActivate: [featureGuard([FEATURE.COURSE_ORGANIZE, 'update'])],
+        canDeactivate: [(page: { canLeave(): boolean | Promise<boolean> }) => page.canLeave()],
+        loadComponent: () =>
+          import('./course-module/assignment-management/assignment-management').then(
+            (m) => m.AssignmentManagement,
+          ),
+        title: 'Assignment Management',
       },
 
       {

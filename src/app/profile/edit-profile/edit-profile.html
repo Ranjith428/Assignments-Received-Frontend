@@ -1,8 +1,6 @@
 <main class="relative z-10 w-full px-4 pb-7 sm:px-6 lg:px-10">
 <section class="w-full" aria-labelledby="profile-title">
-  <h1 id="profile-title" class="px-1.5 pb-[11px] pt-[14px] text-[13px] font-normal text-[#4a4f52]">
-    You can now make changes on the your profile
-  </h1>
+
 
   <form
     class="flex w-full flex-col gap-6 rounded-[14px] bg-white p-5 lg:flex-row lg:gap-[26px] lg:pl-[27px]"
@@ -82,6 +80,7 @@
           }
         </div>
 
+        <ng-template #departmentField>
         <!-- Department (editable by admin; read-only for the user) -->
         <div class="col-span-2">
           <div class="relative">
@@ -101,6 +100,10 @@
             <span id="department-error" class="mt-1 block text-[11px] font-medium text-[#a3211a]" role="alert">{{ error }}</span>
           }
         </div>
+        </ng-template>
+        @if (!fromSuperAdmin) {
+          <ng-container *ngTemplateOutlet="departmentField" />
+        }
 
         <!-- Organization Name (editable by admin; read-only for the user) -->
         <div class="col-span-2">
@@ -123,7 +126,7 @@
         </div>
 
         <!-- Time Zone (custom dropdown with city name search) -->
-        <div class="relative col-span-2" (click)="$event.stopPropagation()">
+        <div class="relative" [class.col-span-2]="!fromSuperAdmin" [class.col-span-1]="fromSuperAdmin" (click)="$event.stopPropagation()">
           <button
             type="button"
             id="timeZone"
@@ -139,7 +142,7 @@
             <svg viewBox="0 0 24 24" class="h-3.5 w-3.5 shrink-0 fill-none stroke-[#777] transition-transform duration-200" [class.rotate-180]="openDropdown() === 'timeZone'" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="m6 9 6 6 6-6" /></svg>
           </button>
           @if (openDropdown() === 'timeZone') {
-            <div class="absolute left-0 top-[calc(100%+4px)] z-50 w-full rounded-lg border border-neutral-100 bg-white shadow-xl">
+            <div class="absolute left-0 top-[calc(100%+4px)] z-50 w-full min-w-56 rounded-lg border border-neutral-100 bg-white shadow-xl">
               <div class="border-b border-neutral-100 p-2">
                 <input
                   id="timeZone-search"
@@ -172,6 +175,20 @@
           }
         </div>
 
+        <!-- Role (read-only; Super Admin > Admins) -->
+        @if (fromSuperAdmin) {
+          <div class="col-span-1">
+            <div
+              id="role"
+              class="flex h-11 w-full items-center justify-center rounded-[14px] bg-[#f4f4f4] px-3 text-sm text-[#73787b]"
+            >Role &ndash;&nbsp; {{ roleLabel() }}</div>
+          </div>
+        }
+
+        @if (fromSuperAdmin) {
+          <ng-container *ngTemplateOutlet="departmentField" />
+        }
+
         <!-- Organization Address (editable by admin; read-only for the user) -->
         <div class="col-span-2 sm:col-span-4">
           <div class="relative">
@@ -186,6 +203,9 @@
               class="pf-field peer block h-[74px] w-full resize-none rounded-[14px] border border-transparent bg-[#f4f4f4] px-[18px] pb-6 pt-[14px] text-sm text-[#353a3d] outline-none focus:border-[#54b4c3] focus:bg-white focus:ring-[3px] focus:ring-[#54b4c3]/20 aria-[invalid=true]:border-[#b42318] disabled:cursor-not-allowed disabled:bg-[#ececec] disabled:text-[#7a7f82]"
             ></textarea>
             <label for="organizationAddress" class="float-label float-label-area">Organization Address</label>
+            @if (fromSuperAdmin) {
+              <span class="pointer-events-none absolute bottom-2 right-4 text-[11px] text-[#6b7073]">Maximum 250 characters</span>
+            }
           </div>
           @if (fieldError('organizationAddress'); as error) {
             <span id="organizationAddress-error" class="mt-1 block text-[11px] font-medium text-[#a3211a]" role="alert">{{ error }}</span>
@@ -206,6 +226,9 @@
               class="pf-field peer block h-[74px] w-full resize-none rounded-[14px] border border-transparent bg-[#f4f4f4] px-[18px] pb-6 pt-[14px] text-sm text-[#353a3d] outline-none focus:border-[#54b4c3] focus:bg-white focus:ring-[3px] focus:ring-[#54b4c3]/20 aria-[invalid=true]:border-[#b42318]"
             ></textarea>
             <label for="personalAddress" class="float-label float-label-area">Personal Address</label>
+            @if (fromSuperAdmin) {
+              <span class="pointer-events-none absolute bottom-2 right-4 text-[11px] text-[#6b7073]">Maximum 250 characters</span>
+            }
           </div>
           @if (fieldError('personalAddress'); as error) {
             <span id="personalAddress-error" class="mt-1 block text-[11px] font-medium text-[#a3211a]" role="alert">{{ error }}</span>
@@ -441,7 +464,7 @@
                 [attr.aria-describedby]="fieldError('phoneNumber') ? 'phoneNumber-error' : null"
                 class="pf-field peer h-11 w-full rounded-[14px] border border-transparent bg-[#f4f4f4] px-[18px] text-sm text-[#353a3d] outline-none transition-all focus:border-[#54b4c3] focus:bg-white focus:ring-[3px] focus:ring-[#54b4c3]/20 aria-[invalid=true]:border-[#b42318]"
               />
-              <label for="phoneNumber" class="float-label">Ph.No<span class="text-[#e5484d]">*</span></label>
+              <label for="phoneNumber" class="float-label">{{ fromSuperAdmin ? 'Phone Number' : 'Ph.No' }}<span class="text-[#e5484d]">*</span></label>
             </div>
             @if (fieldError('phoneNumber'); as error) {
               <span id="phoneNumber-error" class="mt-1 block text-[11px] font-medium text-[#a3211a]" role="alert">{{ error }}</span>
@@ -469,9 +492,51 @@
       @if (backgroundPicturePreview()) {
         <img [src]="backgroundPicturePreview()" alt="" class="pointer-events-none absolute inset-0 -z-20 h-full w-full object-cover" />
       }
-      <div class="pointer-events-none absolute inset-0 -z-10 bg-gradient-to-br from-[#1e2224]/80 to-[#131719]/90"></div>
+      <div class="pointer-events-none absolute inset-0 -z-10 bg-gradient-to-br" [class]="fromSuperAdmin ? 'from-[#1e2224]/60 to-[#131719]/75' : 'from-[#1e2224]/80 to-[#131719]/90'"></div>
 
-      <div class="flex h-full flex-col px-[22px] pb-6 pt-8">
+      <div class="flex h-full flex-col px-[22px] pb-6" [class]="fromSuperAdmin ? 'pt-[18px]' : 'pt-8'">
+        <!-- Status badge + toggle (Super Admin > Admins) -->
+        @if (fromSuperAdmin && savedStatus()) {
+          <div class="-mr-[5px] mb-[52px] flex items-center justify-between gap-3">
+            <span
+              class="flex h-[21px] w-[111px] items-center justify-center rounded-[5px] text-xs text-white"
+              [class]="statusLabel() === 'Active' ? 'bg-[#4298a8]' : statusLabel() === 'Inactive' ? 'bg-[#6b7073]' : 'bg-[#9a5b0a]'"
+              role="status"
+            >{{ statusLabel() }}</span>
+            <div class="flex items-center gap-3">
+              <span id="admin-status-label" class="text-base">Status</span>
+              <button
+                type="button"
+                role="switch"
+                aria-labelledby="admin-status-label"
+                [attr.aria-checked]="active()"
+                [disabled]="saving()"
+                (click)="toggleStatus()"
+                class="relative h-[21px] w-[42px] shrink-0 cursor-pointer rounded-full transition-colors focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-white disabled:cursor-not-allowed disabled:opacity-60"
+                [class]="active() ? 'bg-white' : 'bg-white/35'"
+              >
+                <span
+                  class="absolute left-[2px] top-[2px] size-[17px] rounded-full transition-transform"
+                  [class]="active() ? 'translate-x-[21px] bg-[#62bccb]' : 'bg-white'"
+                ></span>
+              </button>
+            </div>
+          </div>
+
+          <dialog
+            #inactiveDialog
+            aria-labelledby="inactive-title"
+            class="m-auto w-[min(90vw,340px)] rounded-[18px] bg-white p-6 text-center text-[#353a3d] shadow-xl backdrop:bg-black/40"
+          >
+            <h2 id="inactive-title" class="text-sm font-bold">Set this admin to Inactive?</h2>
+            <p class="mt-2 text-[13px] text-[#4a4f52]">They will not be able to log in once you save.</p>
+            <div class="mt-5 flex justify-center gap-5">
+              <button type="button" autofocus (click)="inactiveDialog.close()" class="h-[29px] w-[123px] cursor-pointer rounded-full bg-[#f1f2f2] text-xs font-medium text-[#3d4144] hover:bg-[#e6e8e8]">Cancel</button>
+              <button type="button" (click)="confirmInactive()" class="h-[29px] w-[123px] cursor-pointer rounded-full bg-[#62bccb] text-xs font-medium text-white hover:bg-[#52a9b8]">Set inactive</button>
+            </div>
+          </dialog>
+        }
+
         <!-- Identity -->
         <div class="flex items-center gap-[10px]">
           <div class="relative size-[154px] shrink-0">
@@ -522,9 +587,14 @@
 
         <!-- Details -->
         <dl class="mt-5 flex flex-col gap-4 text-[13px] leading-[18px]">
-          <div class="grid grid-cols-[129px_1fr]"><dt>Department :</dt><dd class="m-0 break-words">{{ form.controls.department.value || 'Not provided' }}</dd></div>
+          @if (!fromSuperAdmin) {
+            <div class="grid grid-cols-[129px_1fr]"><dt>Department :</dt><dd class="m-0 break-words">{{ form.controls.department.value || 'Not provided' }}</dd></div>
+          }
           <div class="grid grid-cols-[129px_1fr]"><dt>Organization :</dt><dd class="m-0 break-words">{{ form.controls.organizationName.value || 'Not provided' }}</dd></div>
           <div class="grid grid-cols-[129px_1fr]"><dt>Time Zone :</dt><dd class="m-0 break-words">{{ form.controls.timeZone.value ? timeZoneLabel(form.controls.timeZone.value) : 'Not provided' }}</dd></div>
+          @if (fromSuperAdmin) {
+            <div class="grid grid-cols-[129px_1fr]"><dt>Department :</dt><dd class="m-0 break-words">{{ form.controls.department.value || 'Not provided' }}</dd></div>
+          }
           <div class="grid grid-cols-[129px_1fr]"><dt>Address :</dt><dd class="m-0 break-words">{{ form.controls.personalAddress.value || 'Not provided' }}</dd></div>
           <div class="grid grid-cols-[129px_1fr]"><dt>Country :</dt><dd class="m-0 break-words">{{ form.controls.country.value || 'Not provided' }}</dd></div>
           <div class="grid grid-cols-[129px_1fr]"><dt>State :</dt><dd class="m-0 break-words">{{ form.controls.state.value || 'Not provided' }}</dd></div>
